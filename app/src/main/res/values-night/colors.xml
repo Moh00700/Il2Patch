@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- DARK theme. Must declare every color that values/colors.xml declares —
-     lintVitalRelease fails the build if a name exists in only one folder. -->
+<!-- DARK theme. Must declare the EXACT same color names as values/colors.xml. -->
 <resources>
     <color name="colorPrimary">#C2C1FF</color>
     <color name="colorPrimaryVariant">#322EBC</color>
@@ -12,7 +11,6 @@
     <color name="colorOnSurface">#E4E1E9</color>
     <color name="colorError">#FFB4AB</color>
 
-    <!-- Material 3 tokens — DARK values -->
     <color name="md_primary">#C2C1FF</color>
     <color name="md_on_primary">#1A0F9E</color>
     <color name="md_primary_container">#322EBC</color>
