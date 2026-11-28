@@ -863,12 +863,19 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Cancel", null).show()
     }
 
+    // FIX: every bg() call used to spawn its own raw Thread, so Quick Apply, Batch and
+    // Undo could all run AT THE SAME TIME and fight over the same journal / patcher /
+    // log — classic ConcurrentModificationException / lost-patch race. Now ONE single
+    // background thread runs all jobs in order: no races, and a quick patch can never
+    // slip in halfway through an Analyze or a Batch. (bg tasks never block waiting for
+    // the UI thread, so serializing them cannot deadlock.)
+    private val bgExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     private fun bg(block: () -> Unit) {
         runOnUiThread { busy++; progress.visibility = View.VISIBLE }
-        Thread {
+        bgExec.execute {
             try { block() } catch (e: Throwable) { toast("Error: ${e.message ?: e.javaClass.simpleName}"); log("Error: $e") }
             finally { runOnUiThread { busy--; if (busy <= 0) progress.visibility = View.INVISIBLE } }
-        }.start()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1619,7 +1626,7 @@ class MainActivity : AppCompatActivity() {
     }
     override fun onPause() { if (::gemsView.isInitialized) gemsView.stop(); super.onPause() } // gems: stop when backgrounded — was animating (and burning battery) behind other apps
     override fun onResume() { super.onResume(); if (gemsEnabled && ::gemsView.isInitialized) { gemsView.visibility = View.VISIBLE; gemsView.start() } }
-    override fun onDestroy() { if (::gemsView.isInitialized) gemsView.stop(); super.onDestroy() }
+    override fun onDestroy() { if (::gemsView.isInitialized) gemsView.stop(); bgExec.shutdown(); super.onDestroy() } // executor threads are non-daemon — without shutdown the process would linger after exit
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("tab", curPage); outState.putInt("seg", curSeg)
