@@ -1,36 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- DARK theme. Must declare the EXACT same color names as values/colors.xml. -->
 <resources>
-    <color name="colorPrimary">#C2C1FF</color>
-    <color name="colorPrimaryVariant">#322EBC</color>
-    <color name="colorOnPrimary">#1A0F9E</color>
-    <color name="colorSecondary">#C6C4DD</color>
+    <!-- Base / legacy names -->
+    <color name="colorPrimary">#D0BCFF</color>
+    <color name="colorPrimaryVariant">#4F378B</color>
+    <color name="colorOnPrimary">#381E72</color>
+    <color name="colorSecondary">#CCC2DC</color>
     <color name="colorAccent">#E040FB</color>
-    <color name="colorBackground">#121318</color>
-    <color name="colorSurface">#121318</color>
-    <color name="colorOnSurface">#E4E1E9</color>
-    <color name="colorError">#FFB4AB</color>
+    <color name="colorBackground">#2B2B2B</color>
+    <color name="colorSurface">#2B2B2B</color>
+    <color name="colorOnSurface">#E6E0E9</color>
+    <color name="colorError">#F2B8B5</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
 
-    <color name="md_primary">#C2C1FF</color>
-    <color name="md_on_primary">#1A0F9E</color>
-    <color name="md_primary_container">#322EBC</color>
-    <color name="md_on_primary_container">#E3DFFF</color>
-    <color name="md_secondary">#C6C4DD</color>
-    <color name="md_on_secondary">#2E2F42</color>
-    <color name="md_secondary_container">#444559</color>
-    <color name="md_on_secondary_container">#E2E0F9</color>
-    <color name="md_background">#121318</color>
-    <color name="md_on_background">#E4E1E9</color>
-    <color name="md_surface">#121318</color>
-    <color name="md_on_surface">#E4E1E9</color>
-    <color name="md_surface_variant">#46464F</color>
-    <color name="md_on_surface_variant">#C7C5D0</color>
-    <color name="md_outline">#918F9A</color>
-    <color name="md_outline_variant">#46464F</color>
-    <color name="md_surface_container_lowest">#0D0E13</color>
-    <color name="md_surface_container_low">#1B1B21</color>
-    <color name="md_surface_container">#1F1F25</color>
-    <color name="md_surface_container_high">#292A2F</color>
-    <color name="md_surface_container_highest">#34343A</color>
-    <color name="md_error">#FFB4AB</color>
+    <!-- Material 3 tokens — DARK -->
+    <color name="md_primary">#D0BCFF</color>
+    <color name="md_on_primary">#381E72</color>
+    <color name="md_primary_container">#4F378B</color>
+    <color name="md_on_primary_container">#EADDFF</color>
+    <color name="md_secondary">#CCC2DC</color>
+    <color name="md_on_secondary">#332D41</color>
+    <color name="md_secondary_container">#4A4458</color>
+    <color name="md_on_secondary_container">#E8DEF8</color>
+    <color name="md_background">#141218</color>
+    <color name="md_on_background">#E6E0E9</color>
+    <color name="md_surface">#141218</color>
+    <color name="md_on_surface">#E6E0E9</color>
+    <color name="md_surface_variant">#49454F</color>
+    <color name="md_on_surface_variant">#CAC4D0</color>
+    <color name="md_outline">#938F99</color>
+    <color name="md_outline_variant">#49454F</color>
+    <color name="md_surface_container_lowest">#0F0D13</color>
+    <color name="md_surface_container_low">#1D1B20</color>
+    <color name="md_surface_container">#211F26</color>
+    <color name="md_surface_container_high">#2B2930</color>
+    <color name="md_surface_container_highest">#36343B</color>
+    <color name="md_error">#F2B8B5</color>
+
+    <!-- il2_* names used by themes.xml — DARK values here -->
+    <color name="il2_primary">#D0BCFF</color>
+    <color name="il2_primary_container">#4F378B</color>
+    <color name="il2_on_surface">#E6E0E9</color>
+    <color name="il2_teal">#00BCD4</color>
+    <color name="il2_surface_light">#2B2B2B</color>
+    <color name="il2_card_light">#3A3A3A</color>
+    <color name="il2_on_variant_light">#CAC4D0</color>
+    <color name="il2_error">#F2B8B5</color>
+
+    <!-- il2_* dark names — real dark values -->
+    <color name="il2_primary_dark">#D0BCFF</color>
+    <color name="il2_primary_container_dark">#4F378B</color>
+    <color name="il2_primary_container_light">#E3DFFF</color>
+    <color name="il2_on_surface_dark">#E6E0E9</color>
+    <color name="il2_surface_dark">#2B2B2B</color>
+    <color name="il2_card_dark">#3A3A3A</color>
+    <color name="il2_on_variant_dark">#CAC4D0</color>
+    <color name="il2_error_dark">#F2B8B5</color>
+    <color name="il2_nav_dark">#2B2B2B</color>
 </resources>
