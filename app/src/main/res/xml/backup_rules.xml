@@ -14,5 +14,4 @@
     <exclude domain="file" path="libil2cpp_patched.so" />
     <exclude domain="file" path="cache" />
     <exclude domain="file" path="logs" />
-    <exclude domain="external" path="." />
 </full-backup-content>
