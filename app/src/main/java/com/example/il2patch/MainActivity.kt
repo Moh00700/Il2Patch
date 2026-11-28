@@ -58,6 +58,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.nio.ByteBuffer
 import com.example.il2patch.ui.theme.Il2PatchTheme
@@ -72,6 +73,8 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_PICK_META = 6
         private const val REQ_SAVE_JSON = 7
         private const val REQ_SAVE_SUGG = 8
+        private const val REQ_EXPORT_PROFILE = 9
+        private const val REQ_IMPORT_PROFILE = 10
     }
 
     private val st = AppState
@@ -137,7 +140,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var historyList: LinearLayout // Start: patch history rows
     private lateinit var recentList: LinearLayout // Find: recently patched rows
     private lateinit var patchSelectedBtn: MaterialButton // Find: "Patch selected (n)"
-    private var analyzing = false // guards double-tap Analyze (bg() spawns a raw Thread per call)
+    private var analyzing = false // guards double-tap Analyze
+    @Volatile private var cancelAnalyze = false // 3. Cancel Analyze flag — checked on every analyzer progress callback
+    private lateinit var cancelAnalyzeBtn: MaterialButton // 3. Find: Cancel button, only visible while analyzing
+    private class AnalyzeCancelled : Exception("cancelled by user") // 3. thrown from the analyze callback to stop the loop early
+    private var pendingProfileExport: String? = null // 4. profile name waiting for the save-file picker
     private lateinit var favChip: MaterialButton // Find: Favorites chip
 
     private val presets = listOf(
@@ -821,6 +828,31 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+    // 2. NEW: Verify EVERY patch in this session's history, not just the last one.
+    private fun verifyAllPatches() {
+        if (history.isEmpty()) return toast("No patches yet this session")
+        val p = st.patcher ?: return toast("Open a file first")
+        bg {
+            val lines = ArrayList<String>(); var okN = 0
+            for (e in history) {
+                val now = p.read(e.off, e.new.size)
+                val ok = now.contentEquals(e.new); if (ok) okN++
+                lines.add((if (ok) "✓ " else "✗ ") + "${e.label}  0x%X".format(e.off) + if (ok) "" else "  (file now holds ${Hex.fmt(now)})")
+            }
+            val msg = "Checked ${history.size} patch(es): $okN still in the file, ${history.size - okN} changed.\n\n" + lines.joinToString("\n")
+            ui { MaterialAlertDialogBuilder(this).setTitle(if (okN == history.size) "✓ All patches verified" else "⚠ Some patches changed").setMessage(msg).setPositiveButton("OK", null).show() }
+        }
+    }
+    // 6. NEW: Original vs patched — every change this session, from the history.
+    private fun showDiff() {
+        if (history.isEmpty()) return toast("No patches yet this session")
+        val msg = StringBuilder("Changes this session (${history.size}):\n\n")
+        history.reversed().forEach { e ->
+            msg.append("${e.label}\n0x%X\n  was: ${Hex.fmt(e.old)}\n  now: ${Hex.fmt(e.new)}\n\n".format(e.off))
+        }
+        msg.append("Undo any single one from Start → Patch history, or Undo all to revert everything.")
+        MaterialAlertDialogBuilder(this).setTitle("All changes — original vs patched").setMessage(msg.toString()).setPositiveButton("OK", null).show()
+    }
     // 8. Compare — last patch, old vs new, side by side in a dialog.
     private fun compareLastPatch() {
         val e = lastPatch ?: return toast("No patch yet this session")
@@ -831,6 +863,28 @@ class MainActivity : AppCompatActivity() {
     // 7. Patch profiles per game — the whole Patch-list text saved under a name.
     private fun profileNames(): List<String> =
         (prefs.getString("profile_names", "") ?: "").split("|||").filter { it.isNotEmpty() }
+    // 4. NEW: profiles as shareable .json files. Prefs-only profiles die when app data
+    // is cleared — a file survives, and can be sent to someone with the same game.
+    private fun exportProfile() {
+        val names = profileNames()
+        if (names.isEmpty()) return toast("No saved profiles yet")
+        MaterialAlertDialogBuilder(this).setTitle("Export profile as file")
+            .setItems(names.toTypedArray()) { _, i ->
+                pendingProfileExport = names[i]
+                createDoc(REQ_EXPORT_PROFILE, "application/json", names[i].replace(Regex("[^A-Za-z0-9._-]"), "_") + "_profile.json")
+            }.setNegativeButton("Cancel", null).show()
+    }
+    private fun importProfileJson(text: String) {
+        try {
+            val j = JSONObject(text)
+            val name = j.getString("name"); val patches = j.getString("patches")
+            if (name.isBlank() || patches.isBlank()) return toast("That file is not an Il2Patch profile")
+            val names = (profileNames() + name).distinct()
+            prefs.edit().putString("profile_names", names.joinToString("|||")).putString("profile::$name", patches).apply()
+            batchField.text = patches; goPatch(2)
+            toast("Imported profile: $name — run Dry run first")
+        } catch (e: Exception) { toast("Could not read that profile file: ${e.message}") }
+    }
     private fun saveProfile() {
         val input = EditText(this).apply { hint = "Profile name, e.g. MyGame — gems + no ads" }
         MaterialAlertDialogBuilder(this).setTitle("Save patch profile").setView(input)
@@ -1186,10 +1240,11 @@ class MainActivity : AppCompatActivity() {
         dumpSummary = hint(if (st.dumpReport.isEmpty()) "" else st.dumpReport).apply {
             typeface = fontMono(); textSize = 11f; setTextIsSelectable(true); visibility = View.GONE
         }
+        cancelAnalyzeBtn = btn("Cancel", 3) { cancelAnalyze = true; toast("Cancelling Analyze…") }.apply { visibility = View.GONE }
         val run = card(
             title("🔍  Analyze"),
             subtitle("Reads every class and method and picks the ones that likely control gems / coins, ads, premium, stats, weapons, movement, enemies, map, saves, shop, daily rewards, settings, vehicles or bars. Names are hints — always test in-game."),
-            btn("Analyze") { doAnalyze() }.top(12), sumText.top(12),
+            row(btn("Analyze") { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
             btn("Advanced", 2) { toggle(adv) }.top(8), adv.top(4),
             btn("Show technical details", 2) { toggle(dumpSummary) }.top(8), dumpSummary.top(8))
         // #2 SCROLL ROW: ONE horizontal swipeable row, all 20 categories, count inside each chip.
@@ -1246,6 +1301,7 @@ class MainActivity : AppCompatActivity() {
             chipFlow, filterField.asView(),
             emptyText, sugList.top(0), moreBtn.top(4),
             patchSelectedBtn.top(4),
+            btn("Patch all in a category…", 2) { patchAllInCategory() }.top(4),
             btn("Add shown to Batch list", 2) { sendToBatch() }.top(8),
             label("🕘  RECENTLY PATCHED", cPrimary()),
             card(title("Recently patched"), subtitle("Tap Use to fill one in again in Patch."),
@@ -1381,6 +1437,7 @@ class MainActivity : AppCompatActivity() {
         // the screen mid-Analyze (10-60s) and the job dies halfway. PatchService
         // existed with 0 callers — now it actually runs for Analyze + Build APK.
         PatchService.start(this, PatchService.JOB_ANALYZE, "Analyzing game...")
+        cancelAnalyze = false; cancelAnalyzeBtn.visibility = View.VISIBLE
         val includeAll = includeAllSwitch.isChecked
         bg {
             try {
@@ -1394,19 +1451,28 @@ class MainActivity : AppCompatActivity() {
             var an: Il2CppAnalyzer? = null
             try {
                 an = Il2CppAnalyzer(mf, work)
-                an.analyze(includeAll) { setStatus(it) }
+                an.analyze(includeAll) { if (cancelAnalyze) throw AnalyzeCancelled(); setStatus(it) }
+                // Second layer: if the analyzer swallowed the throw, this still cancels —
+                // results are discarded before they can ever reach st.suggestions.
+                if (cancelAnalyze) throw AnalyzeCancelled()
                 val sg = an.suggestions()
                 st.dump = an; st.suggestions = sg
                 st.dumpReport = "Done.\n" + an.diag.toString()
                 setStatus("Analysis done: ${an.resolvedMethods} methods")
                 log("Analysis done: ${an.resolvedMethods} methods, ${sg.size} suggestions")
                 ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 10; renderSuggestions(); refreshHint(); refreshFilesInfo() }
+            } catch (e: AnalyzeCancelled) {
+                // 3. Cancelled: throw from the callback stops the analyzer loop early,
+                // and the flag check right after analyze() catches the case where the
+                // analyzer swallowed the throw. Cancel always wins, never half-applies.
+                setStatus("Analyze cancelled"); log("Analyze cancelled by user"); an?.close()
+                ui { sumText.text = "Analyze cancelled. Tap Analyze to try again." }
             } catch (e: Exception) {
                 val rep = "Analysis failed:\n" + (e.message ?: e.toString()) + "\n\n" + (an?.diag ?: "")
                 st.dumpReport = rep; setStatus("Analysis failed"); log(rep); an?.close()
                 ui { sumText.text = "Analysis failed. Details below."; dumpSummary.text = rep; dumpSummary.visibility = View.VISIBLE }
             }
-            } finally { analyzing = false; PatchService.stop(this) }
+            } finally { analyzing = false; PatchService.stop(this); ui { if (::cancelAnalyzeBtn.isInitialized) cancelAnalyzeBtn.visibility = View.GONE } }
         }
     }
     private fun filteredSuggestions(cat: String? = null, favs: Set<String> = favKeys()): List<Suggestion> {
@@ -1448,6 +1514,45 @@ class MainActivity : AppCompatActivity() {
             valueField.text = s.value; goPatch(0)
         }
         toast("Filled in ${s.cls}.${s.method}. Change it if you like, then apply.")
+    }
+    // 1. NEW: Patch ALL suggestions in one category — category picker, then a CONFIRM
+    // dialog listing every function first, so nothing is patched blind. Same per-patch
+    // path as Apply fix (applyOne): history, recent, patched marker, write-through.
+    private fun patchAllInCategory() {
+        if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyze first.")
+        if (st.patcher == null) return toast("Open a file first")
+        val withCounts = cats.map { c -> c to st.suggestions.count { it.category == c && it.kind != "noop" } }.filter { it.second > 0 }
+        if (withCounts.isEmpty()) return toast("No patchable suggestions found.")
+        MaterialAlertDialogBuilder(this).setTitle("Patch all in a category")
+            .setItems(withCounts.map { "${it.first} • ${it.second}" }.toTypedArray()) { _, i ->
+                val (cat, n) = withCounts[i]
+                val list = st.suggestions.filter { it.category == cat && it.kind != "noop" }
+                val preview = list.take(30).joinToString("\n") { "${it.cls}.${it.method}  →  ${it.patch()}" } +
+                    if (list.size > 30) "\n… and ${list.size - 30} more" else ""
+                MaterialAlertDialogBuilder(this).setTitle("Patch all $n in $cat?")
+                    .setMessage("Every one of these will be patched:\n\n$preview\n\nIf the game misbehaves, Start → Undo all reverts everything.")
+                    .setPositiveButton("Patch all ($n)") { _, _ -> applyAllInCategory(list) }
+                    .setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+    private fun applyAllInCategory(list: List<Suggestion>) {
+        val p = st.patcher ?: return toast("Open a file first")
+        val auto = autoSwitch.isChecked
+        bg {
+            var applied = 0; var skipped = 0
+            for (s in list) {
+                val off = toFileOffset(s.rva, true)
+                val data = try { Asm.assemble(s.patch(), is64()) } catch (_: Exception) { skipped++; continue }
+                if (off == null || off < 0 || off + data.size > p.size()) { skipped++; continue }
+                applyOne(p, off, data, auto, s.cls + "." + s.method)
+                patchedKeys.add(sugKey(s))
+                recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
+                applied++
+            }
+            log("Patch all: $applied applied, $skipped skipped")
+            setStatus("$applied patch(es) applied, $skipped skipped")
+            ui { renderSuggestions(); refreshRecent(); toast("Patched $applied, skipped $skipped") }
+        }
     }
     private fun sendToBatch() {
         if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyze first.")
@@ -1519,7 +1624,9 @@ class MainActivity : AppCompatActivity() {
                 btn("Run list") { runBatch() }.top(8),
                 row(btn("Load", 2) { pickText(REQ_LOAD_PATCHES) }, btn("Save", 2) { saveText() }),
                 // 7. Profiles — save this whole list under a name, load it back later.
-                row(btn("Save profile", 2) { saveProfile() }, btn("Load profile", 2) { loadProfile() }).top(4)),
+                row(btn("Save profile", 2) { saveProfile() }, btn("Load profile", 2) { loadProfile() }).top(4),
+                // 4. NEW: profiles as FILES — export a profile as .json to share / back up, import one back.
+                row(btn("Export profile…", 2) { exportProfile() }, btn("Import profile…", 2) { pickText(REQ_IMPORT_PROFILE) }).top(4)),
             card(title("📋  Result"), batchResult)
         )
         patternField = Field("Bytes with ?? wildcards", 1, true,
@@ -1537,7 +1644,8 @@ class MainActivity : AppCompatActivity() {
         val compare = section(
             card(title("🔍  Compare last patch"),
                 subtitle("See exactly what the last patch changed — old bytes vs new bytes."),
-                row(btn("Compare last patch", 2) { compareLastPatch() }, btn("Verify last patch", 2) { verifyLastPatch() }).top(4))
+                row(btn("Compare last patch", 2) { compareLastPatch() }, btn("Verify last patch", 2) { verifyLastPatch() }).top(4),
+                row(btn("Verify ALL patches", 2) { verifyAllPatches() }, btn("View all changes", 2) { showDiff() }).top(4))
         )
         sections = listOf(value, bytes, list, search, compare)
         // Segment chips: separate gradient/outline chips, same as Find categories (no toggle group)
@@ -1716,6 +1824,19 @@ class MainActivity : AppCompatActivity() {
                     BufferedWriter(OutputStreamWriter(os1, Charsets.UTF_8), 1 shl 16).use { an.writeSuggestionsJson(it, sg) }
                     setStatus("Suggestions saved."); toast("Suggestions JSON saved")
                 }
+            }
+            REQ_EXPORT_PROFILE -> {
+                val name = pendingProfileExport ?: return
+                bg {
+                    val os = contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")
+                    val j = JSONObject().put("name", name).put("patches", prefs.getString("profile::$name", "") ?: "").put("app", "Il2Patch").toString(2)
+                    os.use { it.write(j.toByteArray(Charsets.UTF_8)) }
+                    toast("Profile exported: $name")
+                }
+            }
+            REQ_IMPORT_PROFILE -> bg {
+                val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
+                ui { importProfileJson(text) }
             }
             REQ_SAVE_JSON -> {
                 val an = st.dump ?: return; val sg = st.suggestions
