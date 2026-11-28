@@ -1,23 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- LIGHT theme (base). Every color declared here MUST also exist in values-night/colors.xml
+     and vice versa — lintVitalRelease fails the release build (MissingDefaultResource)
+     if a color only exists in one qualifier folder. -->
 <resources>
-    <!-- Il2Patch modern palette — matches Obtainium light / Morphe dark -->
-    <color name="white">#FFFFFFFF</color>
-    <color name="il2_primary">#FF4A44D6</color>
-    <color name="il2_primary_dark">#FFB8B2FF</color>
-    <color name="il2_primary_container">#FFE8E0FF</color>
-    <color name="il2_primary_container_light">#FFE8E0FF</color>
-    <color name="il2_primary_container_dark">#FF3B2FC9</color>
-    <color name="il2_teal">#FF00C2A8</color>
-    <color name="il2_surface_light">#FFFFFFFF</color>
-    <color name="il2_surface_dark">#FF121216</color>
-    <color name="il2_card_light">#FFF2F0FA</color>
-    <color name="il2_card_dark">#FF2A2A33</color>
-    <color name="il2_nav_dark">#FF2A2A33</color>
-    <color name="il2_on_surface">#FF121216</color>
-    <color name="il2_on_surface_dark">#FFE6E0E9</color>
-    <color name="il2_on_variant_light">#FF5A5A6A</color>
-    <color name="il2_on_variant_dark">#FFCAC4D0</color>
-    <color name="il2_error">#FFB3261E</color>
-    <color name="il2_error_dark">#FFF2B8B5</color>
-    <color name="il2_success">#FF1E8E5A</color>
+    <!-- App brand / legacy names -->
+    <color name="colorPrimary">#4C1D95</color>
+    <color name="colorPrimaryVariant">#2E1065</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+    <color name="colorSecondary">#625B71</color>
+    <color name="colorAccent">#E040FB</color>
+    <color name="colorBackground">#FFFFFF</color>
+    <color name="colorSurface">#FFFFFF</color>
+    <color name="colorOnSurface">#1E1B4B</color>
+    <color name="colorError">#B3261E</color>
+
+    <!-- Material 3 tokens — LIGHT values. Night values live in values-night/colors.xml. -->
+    <color name="md_primary">#4C1D95</color>
+    <color name="md_on_primary">#FFFFFF</color>
+    <color name="md_primary_container">#E3DFFF</color>
+    <color name="md_on_primary_container">#1A0F9E</color>
+    <color name="md_secondary">#625B71</color>
+    <color name="md_on_secondary">#FFFFFF</color>
+    <color name="md_secondary_container">#E8DEF8</color>
+    <color name="md_on_secondary_container">#1D192B</color>
+    <color name="md_background">#FEF7FF</color>
+    <color name="md_on_background">#1D1B20</color>
+    <color name="md_surface">#FEF7FF</color>
+    <color name="md_on_surface">#1D1B20</color>
+    <color name="md_surface_variant">#E7E0EC</color>
+    <color name="md_on_surface_variant">#49454F</color>
+    <color name="md_outline">#79747E</color>
+    <color name="md_outline_variant">#CAC4D0</color>
+    <color name="md_surface_container_lowest">#FFFFFF</color>
+    <color name="md_surface_container_low">#F7F2FA</color>
+    <color name="md_surface_container">#F3EDF7</color>
+    <color name="md_surface_container_high">#ECE6F0</color>
+    <color name="md_surface_container_highest">#E6E0E9</color>
+    <color name="md_error">#B3261E</color>
 </resources>
