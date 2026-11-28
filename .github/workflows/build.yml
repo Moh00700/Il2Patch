@@ -21,10 +21,12 @@ jobs:
           java-version: '17'
 
       - name: Set up Gradle
+        # Cache ON: old config had cache-disabled: true, so every single build
+        # re-downloaded Gradle + all dependencies (~2-4 min wasted per run).
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-          cache-disabled: true
+          cache-read-only: false
 
       - name: Accept Android SDK licenses
         run: |
@@ -32,7 +34,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug --stacktrace --parallel --configure-on-demand
 
       - name: Upload APK
         uses: actions/upload-artifact@v5
