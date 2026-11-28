@@ -17,7 +17,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+           isMinifyEnabled = false
+           isShrinkResources = false
         }
     }
     compileOptions {
