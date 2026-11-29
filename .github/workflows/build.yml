@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: MARKER - prove which workflow file ran
-        run: echo "WORKFLOW-VERSION-2026-11-28-NO-SETUP-ANDROID"
+        run: echo "WORKFLOW-VERSION-2026-11-29-FIX-RELEASE-PATH"
 
       - name: Checkout
         uses: actions/checkout@v5
@@ -37,6 +37,9 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --parallel --configure-on-demand
 
+      - name: List debug output
+        run: ls -lh app/build/outputs/apk/debug/ || true
+
       - name: Upload APK
         uses: actions/upload-artifact@v5
         with:
@@ -47,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: MARKER - prove which workflow file ran
-        run: echo "WORKFLOW-VERSION-2026-11-28-NO-SETUP-ANDROID"
+        run: echo "WORKFLOW-VERSION-2026-11-29-FIX-RELEASE-PATH"
 
       - name: Checkout
         uses: actions/checkout@v5
@@ -72,8 +75,40 @@ jobs:
       - name: Build release APK
         run: gradle assembleRelease --stacktrace --parallel --configure-on-demand
 
+      - name: List release output - see what file was actually made
+        run: |
+          echo "=== release folder ==="
+          ls -lh app/build/outputs/apk/release/ || echo "NO release folder"
+          echo "=== all apks ==="
+          find app/build -name "*.apk" -exec ls -lh {} \; || true
+
+      - name: Sign release APK if it came out unsigned
+        run: |
+          cd app/build/outputs/apk/release/
+          if [ -f app-release-unsigned.apk ]; then
+            echo "Found UNSIGNED apk - signing it now"
+            if [ ! -f ~/.android/debug.keystore ]; then
+              keytool -genkeypair -v -keystore ~/.android/debug.keystore \
+                -storepass android -keypass android -alias androiddebugkey \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -d "CN=Android Debug,O=Android,C=US" -noprompt
+            fi
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | head -n1)
+            "$APKSIGNER" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android \
+              --out app-release.apk \
+              app-release-unsigned.apk
+            "$APKSIGNER" verify app-release.apk
+            echo "Signed -> app-release.apk"
+          elif [ -f app-release.apk ]; then
+            echo "Already signed - nothing to do"
+          else
+            echo "ERROR: no release apk at all"
+            ls -lh
+            exit 1
+          fi
+
       - name: Upload release APK
         uses: actions/upload-artifact@v5
         with:
           name: Il2Patch-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/release/*.apk
