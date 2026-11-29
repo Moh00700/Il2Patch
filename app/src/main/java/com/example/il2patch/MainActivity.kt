@@ -368,6 +368,8 @@ class MainActivity : AppCompatActivity() {
             else -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // primary
         }
         b.text = text; b.isAllCaps = false
+        b.maxLines = 1; b.ellipsize = android.text.TextUtils.TruncateAt.END // 1 line, always — "Restore original…" wrapped and got its bottom cut off
+        b.minimumWidth = 0
         b.typeface = fontBodyMedium(); b.cornerRadius = dp(28); b.minimumHeight = dp(56)
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
@@ -421,8 +423,22 @@ class MainActivity : AppCompatActivity() {
     // (MaterialButtonToggleGroup is NOT used anymore — it forces a joined pill bar
     // with dividers and its own checked colour, which is why Patch never matched Find.)
     private fun paintSingleChip(b: MaterialButton, selected: Boolean) {
-        if (selected) { b.backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); b.background = null; b.setTextColor(primaryText()) }
-        else { b.backgroundTintList = android.content.res.ColorStateList.valueOf(0x00000000.toInt()); b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()) }
+        b.backgroundTintList = null // NEVER let Material tint + a null background decide the colour — that was the black-chip bug
+        if (selected) { b.background = pillDrawable(primaryFill(), 24); b.setTextColor(primaryText()) }
+        else { b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()) }
+    }
+    // Category chips are multi-select (all ON by default). Filled lavender for all 20
+    // at once is a wall of purple, so they get their own look: selected = lavender
+    // text + lavender hairline on transparent, unselected = grey text + grey hairline.
+    // Never a filled background, never black text.
+    private fun paintCatChip(b: MaterialButton, selected: Boolean) {
+        b.backgroundTintList = null
+        if (selected) {
+            b.background = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(24).toFloat(); setStroke(dp(1), cPrimary()) }
+            b.setTextColor(cPrimary().toInt())
+        } else {
+            b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF8A8A9A.toInt())
+        }
     }
     // One horizontal swipeable row of separate chips, each sized to its label.
     private fun singleChipRow(labels: List<String>, buttons: ArrayList<MaterialButton>, initial: Int, onPick: (Int) -> Unit, topMargin: Int = 4): View {
@@ -1307,7 +1323,7 @@ class MainActivity : AppCompatActivity() {
         val backupCard = card(
             title("💾  Backup"),
             subtitle("Auto-backup saved on load. Last 5 kept in app folder /backups/. Restore picks a date — a bad patch never loses your game."),
-            row(btn("Restore original…") { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
+            row(btn("Restore") { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
         // 3. Patch history — every patch this session, each with its own Undo.
         historyList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val historyCard = card(
@@ -1349,16 +1365,16 @@ class MainActivity : AppCompatActivity() {
             id = View.generateViewId(); isAllCaps = false; isCheckable = true; isChecked = showFavsOnly
             typeface = fontBodyMedium(); styleSegButton(this)
             text = "⭐ Favorites"
-            setOnClickListener { showFavsOnly = isChecked; paintSingleChip(this, isChecked); sugLimit = 10; renderSuggestions() }
+            setOnClickListener { showFavsOnly = isChecked; paintCatChip(this, isChecked); sugLimit = 10; renderSuggestions() }
         }
-        paintSingleChip(favChip, showFavsOnly)
+        paintCatChip(favChip, showFavsOnly)
         chipRow.addView(favChip, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)))
         cats.forEachIndexed { idx, c ->
             val b = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle)
             b.id = View.generateViewId(); b.isAllCaps = false; b.isCheckable = true; b.isChecked = true
             b.typeface = fontBodyMedium(); styleSegButton(b) // 48dp tall, 24dp corners, 13sp — same as Patch segments
             b.text = "$c • 0" // count updates in renderSuggestions() after Analyze
-            fun paintChip() { paintSingleChip(b, b.isChecked) } // same painter as Patch chips
+            fun paintChip() { paintCatChip(b, b.isChecked) }
             b.setOnClickListener {
                 if (b.isChecked) selectedCats.add(c) else selectedCats.remove(c)
                 paintChip()
@@ -1378,7 +1394,7 @@ class MainActivity : AppCompatActivity() {
                 val cat = cats.getOrNull(idx) ?: return@forEachIndexed
                 b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
             }
-            groupButtons.forEach { paintSingleChip(it, it.text.toString() == selectedGroup) }
+            groupButtons.forEach { paintSingleChip(it, it.text.toString() == selectedGroup) } // filled lavender + dark text when selected, outline + light text when not
         }
         groupNames.forEachIndexed { gi, g ->
             val gb = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
@@ -1418,7 +1434,7 @@ class MainActivity : AppCompatActivity() {
             subtitle("Swipe → to see all 20 categories. Tap a chip to filter — the number is how many were found in it."),
             groupFlow,
             chipFlow,
-            row(btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions() }, btn("Patched ✓", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions() }, btn("Unpatched", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions() }),
+            row(btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions() }, btn("Patched", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions() }, btn("New", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions() }),
             btn(if (showNoop) "Hide useless" else "Show useless", 2) { showNoop = !showNoop; sugLimit = 10; renderSuggestions() }.top(4),
             btn("🔎 Search history…", 2) {
                 val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
@@ -1504,7 +1520,11 @@ class MainActivity : AppCompatActivity() {
         lateinit var ap: MaterialButton
         ap = compactBtn("Apply fix", 0) { quickApply(s) { ap.text = "Applied ✓" } }
         val edit = compactBtn("Edit") { applySuggestion(s) }
-        val actions = compactRow(check, star, copy, ap, edit)
+        val actions = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(compactRow(check, star, copy, ap, edit), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
         val patchedMark = if (key in patchedKeys) hintSuccess("✓ Patched this session") else null // 11. patched marker
         return if (patchedMark != null) card(top, name, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
         else card(top, name, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), actions)
@@ -1517,6 +1537,7 @@ class MainActivity : AppCompatActivity() {
         val counts = HashMap<String, Int>()
         for (s in st.suggestions) counts[s.category] = (counts[s.category] ?: 0) + 1
         chipButtons.forEachIndexed { idx, b ->
+            paintCatChip(b, b.isChecked)
             if (idx < cats.size) {
                 b.text = "${cats[idx]} • ${counts[cats[idx]] ?: 0}"
                 b.alpha = if ((counts[cats[idx]] ?: 0) == 0) 0.45f else 1f // 0 results = dimmed, not gone — user sees Analyze ran
@@ -1739,8 +1760,8 @@ class MainActivity : AppCompatActivity() {
                 hint("① Pick the type the function returns (check Find — it says “returns int / bool / float”).  ② Type the value.  ③ Tap Patch function."),
                 typeRow, valueField.asView(),
                 row(btn("Preview", 2) { previewValue() }, btn("Patch function") { doReturnValue() }).top(12),
-                row(btn("Save as preset", 2) { saveCurrentAsPreset() }, btn("Apply preset…", 2) { applyPresetDialog() }).top(4),
-                row(btn("Export preset…", 2) { exportPresetDialog() }, btn("Import preset…", 2) { pickText(REQ_IMPORT_PRESET) }).top(4)),
+                row(btn("Save preset", 2) { saveCurrentAsPreset() }, btn("Apply preset", 2) { applyPresetDialog() }).top(4),
+                row(btn("Export", 2) { exportPresetDialog() }, btn("Import", 2) { pickText(REQ_IMPORT_PRESET) }).top(4)),
             card(title("📋  Result"), subtitle("Green = patched. If it says “runs past end”, your address is wrong."), returnResult)
         )
         bytesField = Field("New bytes: hex or assembly", 3, true,
