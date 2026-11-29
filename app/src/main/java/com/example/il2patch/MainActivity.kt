@@ -193,9 +193,11 @@ class MainActivity : AppCompatActivity() {
     // Game code never lives in these namespaces, so this is exactly the "extra" set.
     private fun isUnitySystem(s: Suggestion): Boolean {
         val c = s.cls.lowercase()
-        return c.startsWith("unityengine.") || c.startsWith("unity.") || c == "unity" ||
-            c.startsWith("system.") || c == "system" || c.startsWith("mono.") ||
-            c.startsWith("mscorlib") || c.startsWith("netstandard") || c.contains(".unityengine.")
+        // Old check missed UnityEngine.CoreModule / System.Private.* / anything with Unity in the middle,
+        // so real Unity/System extras counted as 0. Match anywhere in the class name.
+        return c.contains("unity") || c.startsWith("system.") || c == "system" || c.contains(".system.") ||
+            c.startsWith("mono.") || c.contains("mscorlib") || c.contains("netstandard") ||
+            c.startsWith("mscorlib") || c.startsWith("netstandard")
     }
     private lateinit var historyList: LinearLayout // Start: patch history rows
     private lateinit var recentList: LinearLayout // Find: recently patched rows
@@ -385,8 +387,8 @@ class MainActivity : AppCompatActivity() {
         b.text = text; b.isAllCaps = false
         b.maxLines = 1; b.ellipsize = android.text.TextUtils.TruncateAt.END // 1 line, always — "Restore original…" wrapped and got its bottom cut off
         b.minimumWidth = 0
-        b.typeface = fontBodyMedium(); b.textSize = 16f; b.cornerRadius = dp(32); b.minimumHeight = dp(64)
-        b.setPadding(dp(20), 0, dp(20), 0)
+        b.typeface = fontBodyMedium(); b.textSize = 12f; b.cornerRadius = dp(28); b.minimumHeight = dp(36)
+        b.setPadding(dp(8), 0, dp(8), 0)
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
                 v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
@@ -404,9 +406,9 @@ class MainActivity : AppCompatActivity() {
         val b = if (kind == 0) MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // filled = Apply fix
         else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
         b.text = text; b.isAllCaps = false
-        b.typeface = fontBodyMedium(); b.textSize = 14.5f
-        b.cornerRadius = dp(16); b.minimumHeight = dp(48); b.minimumWidth = 0
-        b.setPadding(dp(12), 0, dp(12), 0)
+        b.typeface = fontBodyMedium(); b.textSize = 13f
+        b.cornerRadius = dp(12); b.minimumHeight = dp(36); b.minimumWidth = 0
+        b.setPadding(dp(8), 0, dp(8), 0)
         b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
@@ -486,9 +488,9 @@ class MainActivity : AppCompatActivity() {
         typeButtons.forEachIndexed { idx, b -> paintSingleChip(b, idx == i) }
     }
     private fun styleSegButton(b: MaterialButton) {
-        b.cornerRadius = dp(28); b.textSize = 15f; b.isAllCaps = false
+        b.cornerRadius = dp(24); b.textSize = 13f; b.isAllCaps = false
         b.minimumWidth = 0; b.minWidth = 0 // MaterialButton's default min-width pushes the last segment (Search) off-screen
-        b.setPadding(dp(8), 0, dp(8), 0)
+        b.setPadding(dp(4), 0, dp(4), 0)
     }
     private fun isUiClass(s: Suggestion): Boolean =
         s.cls.contains("Btn", ignoreCase = true) || s.cls.contains("View", ignoreCase = true)
@@ -532,8 +534,8 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), 0, dp(8), 0)
         }
         val action = MaterialButton(this).apply {
-            text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 15f
-            cornerRadius = dp(16); minimumHeight = dp(52)
+            text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
+            cornerRadius = dp(14); minimumHeight = dp(40)
             backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill())
             setTextColor(primaryText())
             setPadding(dp(16), 0, dp(16), 0)
@@ -1428,6 +1430,7 @@ class MainActivity : AppCompatActivity() {
             val gb = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
                 isAllCaps = false; isCheckable = true; isChecked = g == selectedGroup
                 typeface = fontBodyMedium(); styleSegButton(this); text = g
+                if (g == "All") { setPadding(dp(32), 0, dp(32), 0); minimumWidth = dp(72) } // ONLY All wider - it looked compact
                 setOnClickListener { selectedGroup = g; isChecked = true; sugLimit = 10; refreshGroupVisibility(); renderSuggestions() }
             }
             paintSingleChip(gb, g == selectedGroup); groupButtons.add(gb)
@@ -1601,7 +1604,14 @@ class MainActivity : AppCompatActivity() {
     private fun showUnitySystemList() {
         val list = st.suggestions.filter { isUnitySystem(it) }.sortedBy { it.rva }
         if (list.isEmpty()) {
-            toast("No Unity/System suggestions yet — turn ON Include Unity/System, then Analyze")
+            // Prove what the +200 actually are instead of claiming Unity/System is off:
+            // top class-name prefixes in the current results.
+            val tops = st.suggestions.groupBy { it.cls.substringBefore(".").ifEmpty { "(no class)" } }
+                .entries.sortedByDescending { it.value.size }.take(8)
+                .joinToString("\n") { "${it.key} — ${it.value.size}" }
+            MaterialAlertDialogBuilder(this).setTitle("Unity/System extras (0)")
+                .setMessage("No suggestion matched Unity/System, so the +200 from Include Unity/System are NOT Unity/System — they are other namespaces / game code the switch also unlocks.\n\nTop classes in current results:\n$tops")
+                .setPositiveButton("Close", null).show()
             return
         }
         val text = list.joinToString("\n") {
@@ -1728,7 +1738,7 @@ class MainActivity : AppCompatActivity() {
         //    hidden because its category chip is off. 5. Favorites also ignores chips.
         val ignoreCats = q.isNotEmpty() || showFavsOnly
         return st.suggestions.filter {
-            (showNoop || it.kind != "noop") &&
+            (showNoop || showUnityOnly || it.kind != "noop") &&
                 (ignoreCats || (if (cat == null) it.category in selectedCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
                 (!showUnityOnly || isUnitySystem(it)) &&
@@ -1912,8 +1922,8 @@ class MainActivity : AppCompatActivity() {
     // ---------- SETTINGS (tab restored — Log stays removed) ----------
     private fun settingsPage(): ScrollView {
         fun themeBtn(text: String, mode: Int): MaterialButton = MaterialButton(this).apply {
-            this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = 15f
-            cornerRadius = dp(18); minimumHeight = dp(56)
+            this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
+            cornerRadius = dp(16); minimumHeight = dp(44)
             val active = prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM) == mode
             backgroundTintList = android.content.res.ColorStateList.valueOf(if (active) primaryFill() else 0x00000000.toInt())
             setTextColor(if (active) primaryText() else if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B4B.toInt())
