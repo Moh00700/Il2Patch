@@ -182,6 +182,21 @@ class MainActivity : AppCompatActivity() {
     }
     private val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
     private val patchedKeys = HashSet<String>() // 11. patched-this-session markers
+    private val patchedRvas = HashSet<Long>() // same, by RVA — patching from the Patch tab (by address) never added a sugKey, so New showed everything
+    private lateinit var filterAllBtn: MaterialButton
+    private lateinit var filterPatchedBtn: MaterialButton
+    private lateinit var filterNewBtn: MaterialButton
+    private lateinit var uselessBtn: MaterialButton
+    private var showUnityOnly = false // Find: show ONLY the extra suggestions Include Unity/System adds
+    private lateinit var unityOnlyBtn: MaterialButton
+    // The analyzer only emits these classes when Include Unity/System is ON (includeAll=true).
+    // Game code never lives in these namespaces, so this is exactly the "extra" set.
+    private fun isUnitySystem(s: Suggestion): Boolean {
+        val c = s.cls.lowercase()
+        return c.startsWith("unityengine.") || c.startsWith("unity.") || c == "unity" ||
+            c.startsWith("system.") || c == "system" || c.startsWith("mono.") ||
+            c.startsWith("mscorlib") || c.startsWith("netstandard") || c.contains(".unityengine.")
+    }
     private lateinit var historyList: LinearLayout // Start: patch history rows
     private lateinit var recentList: LinearLayout // Find: recently patched rows
     private lateinit var patchSelectedBtn: MaterialButton // Find: "Patch selected (n)"
@@ -370,7 +385,8 @@ class MainActivity : AppCompatActivity() {
         b.text = text; b.isAllCaps = false
         b.maxLines = 1; b.ellipsize = android.text.TextUtils.TruncateAt.END // 1 line, always — "Restore original…" wrapped and got its bottom cut off
         b.minimumWidth = 0
-        b.typeface = fontBodyMedium(); b.cornerRadius = dp(28); b.minimumHeight = dp(56)
+        b.typeface = fontBodyMedium(); b.textSize = 16f; b.cornerRadius = dp(32); b.minimumHeight = dp(64)
+        b.setPadding(dp(20), 0, dp(20), 0)
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
                 v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
@@ -388,9 +404,9 @@ class MainActivity : AppCompatActivity() {
         val b = if (kind == 0) MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // filled = Apply fix
         else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
         b.text = text; b.isAllCaps = false
-        b.typeface = fontBodyMedium(); b.textSize = 12f
-        b.cornerRadius = dp(12); b.minimumHeight = dp(36); b.minimumWidth = 0
-        b.setPadding(dp(8), 0, dp(8), 0)
+        b.typeface = fontBodyMedium(); b.textSize = 14.5f
+        b.cornerRadius = dp(16); b.minimumHeight = dp(48); b.minimumWidth = 0
+        b.setPadding(dp(12), 0, dp(12), 0)
         b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
@@ -451,7 +467,7 @@ class MainActivity : AppCompatActivity() {
             b.setPadding(dp(16), 0, dp(16), 0) // breathing room — Find chips use the same padding
             b.setOnClickListener { onPick(idx) }
             buttons.add(b)
-            row.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { if (idx > 0) marginStart = dp(8) })
+            row.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, dp(56)).apply { if (idx > 0) marginStart = dp(8) })
         }
         buttons.forEachIndexed { idx, b -> paintSingleChip(b, idx == initial) }
         return HorizontalScrollView(this).apply {
@@ -470,9 +486,9 @@ class MainActivity : AppCompatActivity() {
         typeButtons.forEachIndexed { idx, b -> paintSingleChip(b, idx == i) }
     }
     private fun styleSegButton(b: MaterialButton) {
-        b.cornerRadius = dp(24); b.textSize = 13f; b.isAllCaps = false
+        b.cornerRadius = dp(28); b.textSize = 15f; b.isAllCaps = false
         b.minimumWidth = 0; b.minWidth = 0 // MaterialButton's default min-width pushes the last segment (Search) off-screen
-        b.setPadding(dp(4), 0, dp(4), 0)
+        b.setPadding(dp(8), 0, dp(8), 0)
     }
     private fun isUiClass(s: Suggestion): Boolean =
         s.cls.contains("Btn", ignoreCase = true) || s.cls.contains("View", ignoreCase = true)
@@ -516,8 +532,8 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), 0, dp(8), 0)
         }
         val action = MaterialButton(this).apply {
-            text = actionText; isAllCaps = false; typeface = fontBodyMedium()
-            cornerRadius = dp(14); minimumHeight = dp(40)
+            text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 15f
+            cornerRadius = dp(16); minimumHeight = dp(52)
             backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill())
             setTextColor(primaryText())
             setPadding(dp(16), 0, dp(16), 0)
@@ -786,7 +802,7 @@ class MainActivity : AppCompatActivity() {
         bg {
             FileInputStream(b).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Restoring backup") } }
             st.patcher = Patcher(work)
-            history.clear(); patchedKeys.clear(); lastPatch = null
+            history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
             ui { refreshFilesInfo(); refreshHistory(); renderSuggestions(); refreshRecent() }
             setStatus("Original restored from backup"); toast("Restored: ${b.name}")
         }
@@ -870,7 +886,7 @@ class MainActivity : AppCompatActivity() {
                     if (off < 0 || off + data.size > p.size()) continue
                     val old = applyOne(p, off, data, auto, s.cls + "." + s.method) // history recorded inside applyOne
                     recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
-                    patchedKeys.add(sugKey(s)); done++
+                    patchedKeys.add(sugKey(s)); patchedRvas.add(s.rva); done++
                 } catch (e: Exception) { log("Patch selected: ${s.method} failed: ${e.message}") }
             }
             selectedKeys.clear()
@@ -1267,8 +1283,8 @@ class MainActivity : AppCompatActivity() {
             // BOTH Import buttons identical: same gradient, same white text, same size.
             // No outline variant — the metadata Import was outline, the lib one was gradient.
             val btn = MaterialButton(this).apply {
-                text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
-                cornerRadius = dp(14); minimumHeight = dp(40)
+                text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 15.5f
+                cornerRadius = dp(16); minimumHeight = dp(52)
                 backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText())
                 setPadding(dp(16), 0, dp(16), 0)
                 setOnClickListener { onClick() }
@@ -1351,12 +1367,24 @@ class MainActivity : AppCompatActivity() {
             typeface = fontMono(); textSize = 11f; setTextIsSelectable(true); visibility = View.GONE
         }
         cancelAnalyzeBtn = btn("Cancel", 3) { cancelAnalyze = true; toast("Cancelling Analyze…") }.apply { visibility = View.GONE }
+        // Toggle buttons flip their own label: Show -> Hide and back, same as Show useless / Hide useless.
+        // var + captured ref: btn()'s click lambda takes no view argument, so `it` would not compile here.
+        var advBtn: MaterialButton? = null
+        var techBtn: MaterialButton? = null
+        advBtn = btn("Show advanced", 2) {
+            toggle(adv)
+            advBtn?.text = if (adv.visibility == View.VISIBLE) "Hide advanced" else "Show advanced"
+        }
+        techBtn = btn("Show technical details", 2) {
+            toggle(dumpSummary)
+            techBtn?.text = if (dumpSummary.visibility == View.VISIBLE) "Hide technical details" else "Show technical details"
+        }
         val run = card(
             title("🔍  Analyze"),
             subtitle("Reads every class and method and picks the ones that likely control gems / coins, ads, premium, stats, weapons, movement, enemies, map, saves, shop, daily rewards, settings, vehicles or bars. Names are hints — always test in-game."),
             row(btn("Analyze") { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
-            btn("Advanced", 2) { toggle(adv) }.top(8), adv.top(4),
-            btn("Show technical details", 2) { toggle(dumpSummary) }.top(8), dumpSummary.top(8))
+            advBtn!!.top(8), adv.top(4),
+            techBtn!!.top(8), dumpSummary.top(8))
         // #2 SCROLL ROW: ONE horizontal swipeable row, all 20 categories, count inside each chip.
         selectedCats.clear(); chipButtons.clear()
         val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1368,7 +1396,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { showFavsOnly = isChecked; paintCatChip(this, isChecked); sugLimit = 10; renderSuggestions() }
         }
         paintCatChip(favChip, showFavsOnly)
-        chipRow.addView(favChip, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)))
+        chipRow.addView(favChip, LinearLayout.LayoutParams(WRAP_CONTENT, dp(56)))
         cats.forEachIndexed { idx, c ->
             val b = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle)
             b.id = View.generateViewId(); b.isAllCaps = false; b.isCheckable = true; b.isChecked = true
@@ -1384,7 +1412,7 @@ class MainActivity : AppCompatActivity() {
             paintChip()
             chipButtons.add(b)
             b.setPadding(dp(16), 0, dp(16), 0) // same breathing room as Patch chips
-            chipRow.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { if (idx > 0) marginStart = dp(8) })
+            chipRow.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, dp(56)).apply { if (idx > 0) marginStart = dp(8) })
         }
         // Group row: All + 4 groups. Tapping a group shows ONLY its category chips below.
         val groupRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1403,7 +1431,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { selectedGroup = g; isChecked = true; sugLimit = 10; refreshGroupVisibility(); renderSuggestions() }
             }
             paintSingleChip(gb, g == selectedGroup); groupButtons.add(gb)
-            groupRow.addView(gb, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { if (gi > 0) marginStart = dp(8) })
+            groupRow.addView(gb, LinearLayout.LayoutParams(WRAP_CONTENT, dp(56)).apply { if (gi > 0) marginStart = dp(8) })
         }
         val groupFlow = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -1434,8 +1462,22 @@ class MainActivity : AppCompatActivity() {
             subtitle("Swipe → to see all 20 categories. Tap a chip to filter — the number is how many were found in it."),
             groupFlow,
             chipFlow,
-            row(btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions() }, btn("Patched", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions() }, btn("New", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions() }),
-            btn(if (showNoop) "Hide useless" else "Show useless", 2) { showNoop = !showNoop; sugLimit = 10; renderSuggestions() }.top(4),
+            row(
+                btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions(); toast("All — ${filteredSuggestions().size} shown") }.also { filterAllBtn = it },
+                btn("Patched", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions(); toast("Patched only — ${filteredSuggestions().size} shown") }.also { filterPatchedBtn = it },
+                btn("New", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions(); toast("New only — ${filteredSuggestions().size} shown") }.also { filterNewBtn = it }
+            ),
+            btn("Show useless", 2) {
+                showNoop = !showNoop; sugLimit = 10; renderSuggestions()
+                val n = st.suggestions.count { it.kind == "noop" }
+                toast(if (showNoop) "Useless shown — $n useless suggestion(s) in this game" else "Useless hidden")
+            }.also { uselessBtn = it }.top(4),
+            btn("Unity/System only", 2) {
+                showUnityOnly = !showUnityOnly; sugLimit = 10; renderSuggestions()
+                val n = st.suggestions.count { isUnitySystem(it) }
+                toast(if (showUnityOnly) "Unity/System only — $n extra suggestion(s)" else "Showing all suggestions again")
+            }.also { unityOnlyBtn = it }.top(4),
+            btn("Review Unity/System list…", 2) { showUnitySystemList() }.top(4),
             btn("🔎 Search history…", 2) {
                 val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
                 if (h.isEmpty()) toast("No searches yet")
@@ -1554,8 +1596,42 @@ class MainActivity : AppCompatActivity() {
         if (!::patchSelectedBtn.isInitialized) return
         patchSelectedBtn.text = if (selectedKeys.isEmpty()) "Patch selected" else "Patch selected (${selectedKeys.size})"
     }
+    // Full list of the Unity/System extras — RVA + name + category, one per line —
+    // so you can check each one and decide whether it is worth keeping.
+    private fun showUnitySystemList() {
+        val list = st.suggestions.filter { isUnitySystem(it) }.sortedBy { it.rva }
+        if (list.isEmpty()) {
+            toast("No Unity/System suggestions yet — turn ON Include Unity/System, then Analyze")
+            return
+        }
+        val text = list.joinToString("\n") {
+            "0x%X  %s.%s  [%s]".format(it.rva, it.cls, it.method, it.category)
+        }
+        val dlg = MaterialAlertDialogBuilder(this).setTitle("Unity/System extras (${list.size})")
+            .setMessage("These ONLY appear when Include Unity/System is ON.\nGame code never lives here — keep one only if you are hunting a Unity/System function on purpose.\n\n$text")
+            .setPositiveButton("Show only these", null)
+            .setNegativeButton("Close", null).show()
+        dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            showUnityOnly = true; sugLimit = 10; renderSuggestions(); toast("Unity/System only — ${list.size} shown"); dlg.dismiss()
+        }
+    }
+    private fun paintFilterButtons() {
+        if (!::filterAllBtn.isInitialized) return
+        paintSingleChip(filterAllBtn, findFilterMode == 0)
+        paintSingleChip(filterPatchedBtn, findFilterMode == 1)
+        paintSingleChip(filterNewBtn, findFilterMode == 2)
+        val n = st.suggestions.count { it.kind == "noop" }
+        uselessBtn.text = if (showNoop) "Hide useless" else "Show useless" + if (n > 0) " ($n)" else ""
+        paintSingleChip(uselessBtn, showNoop)
+        if (::unityOnlyBtn.isInitialized) {
+            val u = st.suggestions.count { isUnitySystem(it) }
+            unityOnlyBtn.text = if (showUnityOnly) "Hide Unity/System filter" else "Unity/System only" + if (u > 0) " ($u)" else ""
+            paintSingleChip(unityOnlyBtn, showUnityOnly)
+        }
+    }
     private fun renderSuggestions() {
         if (!::sugList.isInitialized) return
+        paintFilterButtons()
         refreshCatChipLabels()
         sugList.removeAllViews()
         val favs = favKeys() // parsed ONCE per render, shared by filter + all cards
@@ -1620,12 +1696,14 @@ class MainActivity : AppCompatActivity() {
                 // Second layer: if the analyzer swallowed the throw, this still cancels —
                 // results are discarded before they can ever reach st.suggestions.
                 if (cancelAnalyze) throw AnalyzeCancelled()
-                val sg = an.suggestions()
+                val sg = dedupByRva(an.suggestions())
                 st.dump = an; st.suggestions = sg
                 st.dumpReport = "Done.\n" + an.diag.toString()
                 setStatus("Analysis done: ${an.resolvedMethods} methods")
                 log("Analysis done: ${an.resolvedMethods} methods, ${sg.size} suggestions")
-                ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 10; renderSuggestions(); refreshHint(); refreshFilesInfo() }
+                ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 10; renderSuggestions(); refreshHint(); refreshFilesInfo()
+                    val u = sg.count { isUnitySystem(it) }
+                    if (includeAll && u > 0) toast("Include Unity/System added $u extra suggestion(s) — tap Review Unity/System list to check them") }
             } catch (e: AnalyzeCancelled) {
                 // 3. Cancelled: throw from the callback stops the analyzer loop early,
                 // and the flag check right after analyze() catches the case where the
@@ -1640,6 +1718,10 @@ class MainActivity : AppCompatActivity() {
             } finally { analyzing = false; PatchService.stop(this); ui { if (::cancelAnalyzeBtn.isInitialized) cancelAnalyzeBtn.visibility = View.GONE } }
         }
     }
+    // One method = one card. The analyzer emits one Suggestion per keyword match,
+    // so get_QuestFocusGroupChangeAllowed matched BOTH Bars and Daily and showed twice
+    // with the same RVA 0x225C6E0. First occurrence wins (Bars sorts before Daily).
+    private fun dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
     private fun filteredSuggestions(cat: String? = null, favs: Set<String> = favKeys()): List<Suggestion> {
         val q = filterField.text.trim().lowercase()
         // 4. Typing a name searches ALL categories — a name search should never be
@@ -1649,9 +1731,11 @@ class MainActivity : AppCompatActivity() {
             (showNoop || it.kind != "noop") &&
                 (ignoreCats || (if (cat == null) it.category in selectedCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
+                (!showUnityOnly || isUnitySystem(it)) &&
                 (q.isEmpty() || (it.cls + "." + it.method).lowercase().contains(q) || whyText(it).lowercase().contains(q) || (it.note ?: "").lowercase().contains(q)) &&
-                (findFilterMode == 0 || (findFilterMode == 1 && sugKey(it) in patchedKeys) || (findFilterMode == 2 && sugKey(it) !in patchedKeys))
-        }.sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
+                (findFilterMode == 0 || (findFilterMode == 1 && (sugKey(it) in patchedKeys || it.rva in patchedRvas)) || (findFilterMode == 2 && sugKey(it) !in patchedKeys && it.rva !in patchedRvas))
+        }.distinctBy { it.rva } // safety net: even if a stale list ever contains a dup RVA, render it once
+            .sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
     }
     private fun quickApply(s: Suggestion, done: () -> Unit) {
         val p = st.patcher ?: return toast("Open a file first")
@@ -1661,7 +1745,7 @@ class MainActivity : AppCompatActivity() {
         val auto = autoSwitch.isChecked
         bg {
             val old = applyOne(p, off, data, auto, s.cls + "." + s.method)
-            patchedKeys.add(sugKey(s))
+            patchedKeys.add(sugKey(s)); patchedRvas.add(s.rva)
             recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
             log("0x%X  %s.%s -> %s  (was %s)".format(off, s.cls, s.method, s.patch(), Hex.fmt(old)))
             setStatus("${p.journal.size} change(s) this session")
@@ -1711,7 +1795,7 @@ class MainActivity : AppCompatActivity() {
                 val data = try { Asm.assemble(s.patch(), is64()) } catch (_: Exception) { skipped++; continue }
                 if (off == null || off < 0 || off + data.size > p.size()) { skipped++; continue }
                 applyOne(p, off, data, auto, s.cls + "." + s.method)
-                patchedKeys.add(sugKey(s))
+                patchedKeys.add(sugKey(s)); patchedRvas.add(s.rva)
                 recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
                 applied++
             }
@@ -1828,8 +1912,8 @@ class MainActivity : AppCompatActivity() {
     // ---------- SETTINGS (tab restored — Log stays removed) ----------
     private fun settingsPage(): ScrollView {
         fun themeBtn(text: String, mode: Int): MaterialButton = MaterialButton(this).apply {
-            this.text = text; isAllCaps = false; typeface = fontBodyMedium()
-            cornerRadius = dp(16); minimumHeight = dp(44)
+            this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = 15f
+            cornerRadius = dp(18); minimumHeight = dp(56)
             val active = prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM) == mode
             backgroundTintList = android.content.res.ColorStateList.valueOf(if (active) primaryFill() else 0x00000000.toInt())
             setTextColor(if (active) primaryText() else if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B4B.toInt())
