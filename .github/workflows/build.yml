@@ -5,12 +5,15 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   debug:
     name: debug
     runs-on: ubuntu-latest
     steps:
-      - run: echo "WORKFLOW-VERSION-2026-11-29-FIX-KEYTOOL-DNAME"
+      - run: echo "WORKFLOW-VERSION-2026-11-29-RELEASE-ONLY"
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
@@ -23,10 +26,6 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
       - run: gradle assembleDebug --stacktrace --parallel --configure-on-demand
-      - run: |
-          echo "=== debug folder ==="
-          ls -lh app/build/outputs/apk/debug/ || echo "NO debug folder"
-          find app/build -name "*.apk" -exec ls -lh {} \; || true
       - uses: actions/upload-artifact@v5
         with:
           name: Il2Patch-debug
@@ -37,7 +36,7 @@ jobs:
     name: release
     runs-on: ubuntu-latest
     steps:
-      - run: echo "WORKFLOW-VERSION-2026-11-29-FIX-KEYTOOL-DNAME"
+      - run: echo "WORKFLOW-VERSION-2026-11-29-RELEASE-ONLY"
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
@@ -53,7 +52,6 @@ jobs:
       - run: |
           echo "=== release folder ==="
           ls -lh app/build/outputs/apk/release/ || echo "NO release folder"
-          echo "=== all apks ==="
           find app/build -name "*.apk" -exec ls -lh {} \; || true
       - run: |
           cd app/build/outputs/apk/release/
@@ -83,3 +81,14 @@ jobs:
           name: Il2Patch-release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: Latest Build
+          body: "Auto-built from main - commit ${{ github.sha }} - Run ${{ github.run_number }}"
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: |
+            app/build/outputs/apk/release/app-release.apk
