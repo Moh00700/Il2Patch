@@ -75,6 +75,8 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_SAVE_SUGG = 8
         private const val REQ_EXPORT_PROFILE = 9
         private const val REQ_IMPORT_PROFILE = 10
+        private const val REQ_EXPORT_PRESET = 11
+        private const val REQ_IMPORT_PRESET = 12
     }
 
     private val st = AppState
@@ -135,6 +137,7 @@ class MainActivity : AppCompatActivity() {
     private var backupFile: File? = null // 1. auto-backup of the pristine file
     private var lastPatch: HistEntry? = null // 8. last patch, for Compare
     private var showFavsOnly = false // 5. Favorites filter
+    private var findFilterMode = 0 // Phase 3: 0=All, 1=Patched, 2=Unpatched
     private val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
     private val patchedKeys = HashSet<String>() // 11. patched-this-session markers
     private lateinit var historyList: LinearLayout // Start: patch history rows
@@ -687,29 +690,40 @@ class MainActivity : AppCompatActivity() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, text)); toast("Copied: $text")
     }
-    // 1. Auto-backup: pristine copy the moment a file loads, before any patch can touch it.
+    // 1. Auto-backup: timestamped, last 5 per file, in filesDir/backups/
+    private fun backupDir(): File = File(filesDir, "backups").apply { mkdirs() }
     private fun backupOriginal() {
         try {
             val name = (st.srcName.ifEmpty { "libil2cpp.so" }).replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val b = File(filesDir, "backup_$name.bak")
-            // ALWAYS overwrite: the backup must be THIS file's pristine copy.
-            // Old code skipped the copy if a backup file already existed — so loading
-            // Game B's libil2cpp.so after Game A kept Game A's backup, and Restore
-            // would have put Game A's bytes into Game B's file.
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+            val b = File(backupDir(), "${stamp}__$name.bak")
             FileInputStream(work).use { i -> FileOutputStream(b).use { o -> copyStream(i, o, "Backing up original") } }
             backupFile = b
+            prefs.edit().putString("orig_sha", sha256(work)).putString("orig_name", name).apply()
+            backupDir().listFiles()?.filter { it.name.endsWith("__$name.bak") }?.sortedBy { it.name }?.dropLast(5)?.forEach { it.delete() }
         } catch (e: Exception) { log("Backup failed: $e") }
     }
     private fun restoreBackup() {
-        val b = backupFile ?: return toast("No backup yet — load a file first")
-        if (!b.exists()) return toast("Backup is gone")
+        val list = backupDir().listFiles()?.filter { it.name.endsWith(".bak") }?.sortedByDescending { it.name } ?: emptyList()
+        if (list.isEmpty()) return toast("No backup yet — load a file first")
+        val labels = list.map { it.name.removeSuffix(".bak") + "  (${it.length() / 1024} KB)" }.toTypedArray()
+        MaterialAlertDialogBuilder(this).setTitle("Restore original — pick a backup")
+            .setItems(labels) { _, i -> restoreBackupFile(list[i]) }
+            .setNegativeButton("Cancel", null).show()
+    }
+    private fun restoreBackupFile(b: File) {
         bg {
             FileInputStream(b).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Restoring backup") } }
-            st.patcher = Patcher(work); st.patcher?.let { } // fresh patcher, empty journal
+            st.patcher = Patcher(work)
             history.clear(); patchedKeys.clear(); lastPatch = null
             ui { refreshFilesInfo(); refreshHistory(); renderSuggestions(); refreshRecent() }
-            setStatus("Original restored from backup"); toast("Original file restored")
+            setStatus("Original restored from backup"); toast("Restored: ${b.name}")
         }
+    }
+    private fun isValidMetadata(f: File): Boolean {
+        if (f.length() < 4) return false
+        val b = ByteArray(4); FileInputStream(f).use { it.read(b) }
+        return b[0] == 0xAF.toByte() && b[1] == 0x1B.toByte() && b[2] == 0xB1.toByte() && b[3] == 0xFA.toByte()
     }
     // 3. Patch history — one row per patch, each with its own Undo.
     private fun recordHistory(e: HistEntry) { history.add(e); lastPatch = e; refreshHistory() }
@@ -943,6 +957,17 @@ class MainActivity : AppCompatActivity() {
         work = File(filesDir, "work.bin")
         setContentView(buildUi())
         restore(savedInstanceState)
+        showChangelogIfNew()
+    }
+    private fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" }
+    private fun showChangelogIfNew() {
+        val v = appVersion(); val seen = prefs.getString("seen_version", "")
+        if (seen == v) return
+        prefs.edit().putString("seen_version", v).apply()
+        if (seen.isEmpty()) return
+        MaterialAlertDialogBuilder(this).setTitle("What's new in v$v")
+            .setMessage("• Timestamped backups — last 5 kept, restore any date\n• Verify All patches + SHA shown in Files Info\n• Presets: save Address + Type + Value, 1-tap apply, export/import .json\n• Find: search history + Patched / Unpatched filter\n• Metadata check: rejects files that aren't global-metadata.dat")
+            .setPositiveButton("Got it", null).show()
     }
     private fun isNightNow(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -1212,8 +1237,8 @@ class MainActivity : AppCompatActivity() {
         // 1. Auto-backup — pristine copy made the moment the file loaded.
         val backupCard = card(
             title("💾  Backup"),
-            subtitle(if (backupFile?.exists() == true) "Original saved — one tap brings it back if a patch goes wrong." else "A backup of the original file is saved automatically when you load it."),
-            btn("Restore original") { restoreBackup() })
+            subtitle("Auto-backup saved on load. Last 5 kept in app folder /backups/. Restore picks a date — a bad patch never loses your game."),
+            row(btn("Restore original…") { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
         // 3. Patch history — every patch this session, each with its own Undo.
         historyList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val historyCard = card(
@@ -1298,7 +1323,14 @@ class MainActivity : AppCompatActivity() {
             label("🔍  1  SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
             label("✅  2  FIX", cPrimary()), // was green cSuccess() — now lavender like EXPORT
             subtitle("Swipe → to see all 20 categories. Tap a chip to filter — the number is how many were found in it."),
-            chipFlow, filterField.asView(),
+            chipFlow,
+            row(btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions() }, btn("Patched ✓", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions() }, btn("Unpatched", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions() }),
+            btn("🔎 Search history…", 2) {
+                val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
+                if (h.isEmpty()) toast("No searches yet")
+                else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
+            }.top(4),
+            filterField.asView(),
             emptyText, sugList.top(0), moreBtn.top(4),
             patchSelectedBtn.top(4),
             btn("Patch all in a category…", 2) { patchAllInCategory() }.top(4),
@@ -1312,6 +1344,7 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {
                 filterField.edit.removeCallbacks(filterDebounce)
                 filterField.edit.postDelayed(filterDebounce, 150)
+                val q = s?.toString()?.trim() ?: ""; if (q.length >= 2) { val h = ((prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() } - q); prefs.edit().putString("search_history", (listOf(q) + h).take(10).joinToString("|||")).apply() }
             }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -1484,7 +1517,8 @@ class MainActivity : AppCompatActivity() {
             it.kind != "noop" &&
                 (ignoreCats || (if (cat == null) it.category in selectedCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
-                (q.isEmpty() || (it.cls + "." + it.method).lowercase().contains(q))
+                (q.isEmpty() || (it.cls + "." + it.method).lowercase().contains(q)) &&
+                (findFilterMode == 0 || (findFilterMode == 1 && sugKey(it) in patchedKeys) || (findFilterMode == 2 && sugKey(it) !in patchedKeys))
         }.sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
     }
     private fun quickApply(s: Suggestion, done: () -> Unit) {
@@ -1593,7 +1627,9 @@ class MainActivity : AppCompatActivity() {
                 subtitle("Easiest patch. The function stops running its old code and just returns your value. Best for getters: GetGems, IsPremium, GetHealth."),
                 hint("① Pick the type the function returns (check Find — it says “returns int / bool / float”).  ② Type the value.  ③ Tap Patch function."),
                 typeRow, valueField.asView(),
-                row(btn("Preview", 2) { previewValue() }, btn("Patch function") { doReturnValue() }).top(12)),
+                row(btn("Preview", 2) { previewValue() }, btn("Patch function") { doReturnValue() }).top(12),
+                row(btn("Save as preset", 2) { saveCurrentAsPreset() }, btn("Apply preset…", 2) { applyPresetDialog() }).top(4),
+                row(btn("Export preset…", 2) { exportPresetDialog() }, btn("Import preset…", 2) { pickText(REQ_IMPORT_PRESET) }).top(4)),
             card(title("📋  Result"), subtitle("Green = patched. If it says “runs past end”, your address is wrong."), returnResult)
         )
         bytesField = Field("New bytes: hex or assembly", 3, true,
@@ -1718,7 +1754,8 @@ class MainActivity : AppCompatActivity() {
             card(title("Clear cache"), subtitle("Clears metadata + APK copies"),
                 btn("Clear cache", 1) { clearCache() }),
             label("ABOUT", cPrimary()),
-            card(title("Il2Patch"), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own."))
+            card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: app filesDir /backups/  (last 5 per file)\nGitHub: github.com/Moh00700/Il2Patch"),
+                btn("What's new", 2) { prefs.edit().remove("seen_version").apply(); showChangelogIfNew() })
         )
     }
 
@@ -1813,6 +1850,7 @@ class MainActivity : AppCompatActivity() {
                 val old = st.metaFile; val f = File(filesDir, "meta_" + System.currentTimeMillis() + ".dat")
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Loading metadata") } }
                 if (old != null && old != f) old.delete()
+                if (!isValidMetadata(f)) { f.delete(); ui { toast("That file is NOT global-metadata.dat — wrong magic, pick the real one") }; return@bg }
                 st.metaFile = f; st.metaName = name
                 ui { metaText.text = "Metadata: $name (${f.length()} bytes)"; refreshFilesInfo() }; setStatus("Metadata loaded: $name"); log("Metadata loaded: $name")
             }
@@ -1837,6 +1875,15 @@ class MainActivity : AppCompatActivity() {
             REQ_IMPORT_PROFILE -> bg {
                 val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
                 ui { importProfileJson(text) }
+            }
+            REQ_EXPORT_PRESET -> {
+                val j = pendingPresetExport ?: return
+                bg { (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { it.write(j.toString(2).toByteArray(Charsets.UTF_8)) }; toast("Preset exported") }
+            }
+            REQ_IMPORT_PRESET -> bg {
+                val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
+                try { val j = JSONObject(text); val l = presetList(); l.removeAll { it.optString("name") == j.optString("name") }; l.add(j); savePresetList(l); ui { toast("Imported preset: ${j.optString("name")}") } }
+                catch (e: Exception) { toast("Not a preset file: ${e.message}") }
             }
             REQ_SAVE_JSON -> {
                 val an = st.dump ?: return; val sg = st.suggestions
@@ -1920,8 +1967,15 @@ class MainActivity : AppCompatActivity() {
             val ch = os.channel; ch.position(off); ch.write(ByteBuffer.wrap(data)); ch.force(true)
         }
     }
+    private fun sha256(f: File): String {
+        val d = java.security.MessageDigest.getInstance("SHA-256")
+        FileInputStream(f).use { i -> val b = ByteArray(8192); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
     private fun applyOne(p: Patcher, off: Long, data: ByteArray, auto: Boolean, label: String = "Patch"): ByteArray {
-        val old = p.read(off, data.size); p.write(off, data); p.journal.add(Patcher.Rec(off, old, data))
+        val old = p.read(off, data.size)
+        if (old.contentEquals(data)) { toast("Already applied: $label"); return old }
+        p.write(off, data); p.journal.add(Patcher.Rec(off, old, data))
         if (auto) writeThrough(off, data)
         recordHistory(HistEntry(off, old, data, label)) // 3. history + 8. last patch for Compare
         return old
@@ -1931,6 +1985,44 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this).setTitle("Presets")
             .setItems(presets.map { it.first }.toTypedArray()) { _, i -> bytesField.text = presets[i].second }
             .setNegativeButton("Close", null).show()
+    }
+    // Phase 2: structured preset name + RVA + type + value, prefs JSON, exportable.
+    private fun presetList(): MutableList<JSONObject> =
+        try { val a = org.json.JSONArray(prefs.getString("presets_v2", "[]") ?: "[]"); MutableList(a.length()) { a.getJSONObject(it) } }
+        catch (_: Exception) { mutableListOf() }
+    private fun savePresetList(l: List<JSONObject>) { prefs.edit().putString("presets_v2", org.json.JSONArray(l).toString()).apply() }
+    private fun saveCurrentAsPreset() {
+        val input = EditText(this).apply { hint = "Preset name, e.g. Infinite Gems" }
+        MaterialAlertDialogBuilder(this).setTitle("Save current patch as preset").setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().trim(); if (name.isEmpty()) return@setPositiveButton toast("Type a name first")
+                if (offsetField.text.isBlank() || valueField.text.isBlank()) return@setPositiveButton toast("Fill Address + Value first (Value tab)")
+                val j = JSONObject().put("name", name).put("rva", offsetField.text.trim()).put("type", selectedType()).put("value", valueField.text.trim())
+                val l = presetList(); l.removeAll { it.optString("name") == name }; l.add(j); savePresetList(l)
+                toast("Preset saved: $name")
+            }.setNegativeButton("Cancel", null).show()
+    }
+    private fun applyPresetDialog() {
+        val l = presetList(); if (l.isEmpty()) return toast("No presets yet — fill Address + Value, then Save as preset")
+        MaterialAlertDialogBuilder(this).setTitle("Apply preset — 1 tap")
+            .setItems(l.map { "${it.optString("name")}  •  ${it.optString("rva")} → ${it.optString("value")}" }.toTypedArray()) { _, i ->
+                val j = l[i]; offsetField.text = j.optString("rva"); rvaSwitch.isChecked = true
+                val ti = types.indexOf(j.optString("type")); if (ti >= 0) selectType(ti); valueField.text = j.optString("value"); goPatch(0)
+                toast("Preset loaded: ${j.optString("name")} — tap Patch function")
+            }.setNeutralButton("Delete…") { _, _ ->
+                MaterialAlertDialogBuilder(this).setTitle("Delete a preset")
+                    .setItems(l.map { it.optString("name") }.toTypedArray()) { _, k -> val nl = presetList(); nl.removeAt(k); savePresetList(nl); toast("Deleted preset") }
+                    .setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+    private var pendingPresetExport: JSONObject? = null
+    private fun exportPresetDialog() {
+        val l = presetList(); if (l.isEmpty()) return toast("No presets to export")
+        MaterialAlertDialogBuilder(this).setTitle("Export preset as .json")
+            .setItems(l.map { it.optString("name") }.toTypedArray()) { _, i ->
+                pendingPresetExport = l[i]
+                createDoc(REQ_EXPORT_PRESET, "application/json", l[i].optString("name").replace(Regex("[^A-Za-z0-9._-]"), "_") + "_preset.json")
+            }.setNegativeButton("Cancel", null).show()
     }
     private fun doRead() {
         val p = st.patcher ?: return toast("Open a file first")
