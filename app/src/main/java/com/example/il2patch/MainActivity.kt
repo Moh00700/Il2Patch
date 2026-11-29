@@ -123,6 +123,7 @@ class MainActivity : AppCompatActivity() {
         "Resources", "Ads", "Premium", "Unlocks", "Timers", "Tutorial", "Achievements", "God Mode", "Damage",
         "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars"
     )
+    private lateinit var filterShowingText: TextView // Option 9 SHOWING line under FILTER
     private lateinit var filterField: Field
     private lateinit var sugList: LinearLayout
     private lateinit var emptyText: TextView
@@ -138,7 +139,7 @@ class MainActivity : AppCompatActivity() {
     private var lastPatch: HistEntry? = null // 8. last patch, for Compare
     private var showFavsOnly = false // 5. Favorites filter
     private var findFilterMode = 0 // Phase 3: 0=All, 1=Patched, 2=Unpatched
-    private var showNoop = false // hints: noop suggestions hidden by default
+    private var showNoop = false // Show useless = ONLY filter, like Unity/System only: ON = only noop, OFF = hide noop
     private var selectedGroup = "All"
     private val chipGroups = mapOf(
         "Money" to listOf("Resources", "Shop", "Daily", "Premium"),
@@ -387,7 +388,7 @@ class MainActivity : AppCompatActivity() {
         b.text = text; b.isAllCaps = false
         b.maxLines = 1; b.ellipsize = android.text.TextUtils.TruncateAt.END // 1 line, always — "Restore original…" wrapped and got its bottom cut off
         b.minimumWidth = 0
-        b.typeface = fontBodyMedium(); b.textSize = 12f; b.cornerRadius = dp(28); b.minimumHeight = dp(36)
+        b.typeface = fontBodyMedium(); b.textSize = 13.5f; b.cornerRadius = dp(28); b.minimumHeight = dp(40)
         b.setPadding(dp(8), 0, dp(8), 0)
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
@@ -406,7 +407,7 @@ class MainActivity : AppCompatActivity() {
         val b = if (kind == 0) MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // filled = Apply fix
         else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
         b.text = text; b.isAllCaps = false
-        b.typeface = fontBodyMedium(); b.textSize = 13f
+        b.typeface = fontBodyMedium(); b.textSize = 14f
         b.cornerRadius = dp(12); b.minimumHeight = dp(36); b.minimumWidth = 0
         b.setPadding(dp(8), 0, dp(8), 0)
         b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
@@ -488,7 +489,7 @@ class MainActivity : AppCompatActivity() {
         typeButtons.forEachIndexed { idx, b -> paintSingleChip(b, idx == i) }
     }
     private fun styleSegButton(b: MaterialButton) {
-        b.cornerRadius = dp(24); b.textSize = 13f; b.isAllCaps = false
+        b.cornerRadius = dp(24); b.textSize = 14f; b.isAllCaps = false
         b.minimumWidth = 0; b.minWidth = 0 // MaterialButton's default min-width pushes the last segment (Search) off-screen
         b.setPadding(dp(4), 0, dp(4), 0)
     }
@@ -534,7 +535,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), 0, dp(8), 0)
         }
         val action = MaterialButton(this).apply {
-            text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
+            text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14.5f
             cornerRadius = dp(14); minimumHeight = dp(40)
             backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill())
             setTextColor(primaryText())
@@ -739,7 +740,7 @@ class MainActivity : AppCompatActivity() {
     //   ELF ... / Not an ELF file...
     //   <blank> <blank>
     //   Loaded global-metadata.dat  (bold)
-    //   Analysis done: <methods> methods, <suggestions> suggestions
+    //   Analysing done: <methods> methods, <suggestions> suggestions
     // Nothing else lives in this card — no raw log, no mode line.
     private fun filesInfoLine(text: String, bold: Boolean): TextView =
         tv(text, MR.style.TextAppearance_Material3_BodyLarge).apply {
@@ -765,8 +766,8 @@ class MainActivity : AppCompatActivity() {
             filesInfoBody.addView(filesInfoLine("Loaded global-metadata.dat", true))
             filesInfoBody.addView(filesInfoLine("File Size: %.2f MB".format((st.metaFile?.length() ?: 0L) / 1048576.0), false))
             val d = st.dump
-            if (d != null) filesInfoBody.addView(filesInfoLine("Analysis done: ${d.resolvedMethods} methods, ${st.suggestions.size} suggestions", false))
-            else filesInfoBody.addView(filesInfoLine("Analysis not run yet.", false))
+            if (d != null) filesInfoBody.addView(filesInfoLine("Analysing done: ${d.resolvedMethods} methods, ${st.suggestions.size} suggestions", false))
+            else filesInfoBody.addView(filesInfoLine("Analysing not run yet.", false))
         }
     }
 
@@ -808,6 +809,17 @@ class MainActivity : AppCompatActivity() {
             ui { refreshFilesInfo(); refreshHistory(); renderSuggestions(); refreshRecent() }
             setStatus("Original restored from backup"); toast("Restored: ${b.name}")
         }
+    }
+    // Continue-with-last-game fix: the .so was remembered (last_uri) but metadata was only in
+    // memory (st.metaFile). The picked metadata IS copied to filesDir/meta_*.dat, so remember
+    // that copy's path + name in prefs and restore it on start / on Continue.
+    private fun restoreLastMetadata(): Boolean {
+        if (st.metaFile != null && st.metaFile!!.exists()) return true
+        val path = prefs.getString("last_meta_path", null) ?: return false
+        val f = File(path)
+        if (!f.exists() || !isValidMetadata(f)) { prefs.edit().remove("last_meta_path").remove("last_meta_name").apply(); return false }
+        st.metaFile = f; st.metaName = prefs.getString("last_meta_name", "global-metadata.dat") ?: "global-metadata.dat"
+        return true
     }
     private fun isValidMetadata(f: File): Boolean {
         if (f.length() < 4) return false
@@ -1024,7 +1036,7 @@ class MainActivity : AppCompatActivity() {
     // Undo could all run AT THE SAME TIME and fight over the same journal / patcher /
     // log — classic ConcurrentModificationException / lost-patch race. Now ONE single
     // background thread runs all jobs in order: no races, and a quick patch can never
-    // slip in halfway through an Analyze or a Batch. (bg tasks never block waiting for
+    // slip in halfway through an Analyse or a Batch. (bg tasks never block waiting for
     // the UI thread, so serializing them cannot deadlock.)
     private val bgExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     private fun bg(block: () -> Unit) {
@@ -1244,7 +1256,7 @@ class MainActivity : AppCompatActivity() {
         if (!::hintText.isInitialized) return
         hintText.text = when {
             st.patcher == null -> "Step 1: open libil2cpp.so or the game's APK."
-            st.dump == null -> "Step 2: go to Find and tap Analyze. The app lists functions worth patching."
+            st.dump == null -> "Step 2: go to Find and tap Analyse. The app lists functions worth patching."
             else -> "Step 3: in Find, tap Apply fix on a function, then save from this page."
         }
     }
@@ -1307,6 +1319,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { onClick() }
             }
         }
+        restoreLastMetadata()
         val metaSub = if (st.metaName.isEmpty()) "Game metadata file" else st.metaName
         // Mockup subtitles: short + honest. File name replaces the subtitle once picked.
         val libSub = if (st.srcName.isEmpty()) "Native code library" else st.srcName
@@ -1331,11 +1344,12 @@ class MainActivity : AppCompatActivity() {
         refreshFilesInfo() // empty state shows "Files Info:  No Files Loaded."
         // 12. Continue with last game — only when nothing is open right now.
         val lastUri = prefs.getString("last_uri", null); val lastName = prefs.getString("last_name", null)
+        val lastMetaName = prefs.getString("last_meta_name", null)
         val continueCard = if (st.patcher == null && !lastUri.isNullOrEmpty()) card(
             title("🕘  Continue with last game?"),
-            subtitle("Pick up where you left off: $lastName"),
+            subtitle("Pick up where you left off:\n$lastName" + if (!lastMetaName.isNullOrEmpty()) "\n$lastMetaName" else "\nMetadata: not saved yet — import it after Continue"),
             btn("Continue") {
-                try { loadSource(Uri.parse(lastUri)) } catch (e: Exception) { toast("That file is gone — pick it again") }
+                try { restoreLastMetadata(); loadSource(Uri.parse(lastUri)) } catch (e: Exception) { toast("That file is gone — pick it again") }
             }) else null
         // 1. Auto-backup — pristine copy made the moment the file loaded.
         val backupCard = card(
@@ -1358,34 +1372,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun findPage(): ScrollView {
         metaText = hint(if (st.metaName.isEmpty()) "APK: found automatically. For a plain .so, pick global-metadata.dat." else "Metadata: ${st.metaName}")
-        includeAllSwitch = sw("Include 【entity-Unity¦canonical_name=Unity】 / System assemblies (bigger, slower)", false)
-        val adv = section(
-            hint("Normally we skip UnityEngine / System so the list stays clean. Turn this ON only if you are hunting a 【entity-Unity¦canonical_name=Unity】 or System function on purpose.").top(4),
-            includeAllSwitch).apply { visibility = View.GONE }
+        // Include Unity/System switch lives in Settings > Analysing now (like Patch Defaults) - not here.
         // Metadata pick removed from Find — import it once on Start (global-metadata.dat row).
         // metaText is kept as a plain object so the metadata import + clearCache don't crash.
         sumText = tv(summaryLine(), MR.style.TextAppearance_Material3_BodyLarge).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()) }
         dumpSummary = hint(if (st.dumpReport.isEmpty()) "" else st.dumpReport).apply {
             typeface = fontMono(); textSize = 11f; setTextIsSelectable(true); visibility = View.GONE
         }
-        cancelAnalyzeBtn = btn("Cancel", 3) { cancelAnalyze = true; toast("Cancelling Analyze…") }.apply { visibility = View.GONE }
+        cancelAnalyzeBtn = btn("Cancel", 3) { cancelAnalyze = true; toast("Cancelling Analyse…") }.apply { visibility = View.GONE }
         // Toggle buttons flip their own label: Show -> Hide and back, same as Show useless / Hide useless.
         // var + captured ref: btn()'s click lambda takes no view argument, so `it` would not compile here.
-        var advBtn: MaterialButton? = null
         var techBtn: MaterialButton? = null
-        advBtn = btn("Show advanced", 2) {
-            toggle(adv)
-            advBtn?.text = if (adv.visibility == View.VISIBLE) "Hide advanced" else "Show advanced"
-        }
         techBtn = btn("Show technical details", 2) {
             toggle(dumpSummary)
             techBtn?.text = if (dumpSummary.visibility == View.VISIBLE) "Hide technical details" else "Show technical details"
         }
         val run = card(
-            title("🔍  Analyze"),
+            title("🔍  Analyse"),
             subtitle("Reads every class and method and picks the ones that likely control gems / coins, ads, premium, stats, weapons, movement, enemies, map, saves, shop, daily rewards, settings, vehicles or bars. Names are hints — always test in-game."),
-            row(btn("Analyze") { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
-            advBtn!!.top(8), adv.top(4),
+            row(btn("Analyse") { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
             techBtn!!.top(8), dumpSummary.top(8))
         // #2 SCROLL ROW: ONE horizontal swipeable row, all 20 categories, count inside each chip.
         selectedCats.clear(); chipButtons.clear()
@@ -1446,10 +1451,10 @@ class MainActivity : AppCompatActivity() {
             addView(chipRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         }
-        filterField = Field("Search by name (optional)", 1, false,
-            "🔎 Type part of a name, e.g. gem, coins, ad, health. Leave empty to see everything.")
+        filterField = Field("Search groups or categories...", 1, false,
+            "🔎 Type to filter groups / categories / suggestions, e.g. gem, ads, money. Leave empty to see everything.")
         sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        emptyText = hint("Run Analyze to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
+        emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
         moreBtn = btn("Show more", 2) { sugLimit += 10; renderSuggestions() }
         moreBtn.visibility = View.GONE
         // 9. Patch every ticked suggestion in one go. 6. Recently patched, one tap to reuse.
@@ -1459,24 +1464,33 @@ class MainActivity : AppCompatActivity() {
             title("📤  Export"),
             subtitle("Save results as JSON so you can share them, compare two versions of a game, or keep a backup of what you found."),
             row(btn("Suggestions", 1) { exportSuggestions() }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything", 1) { exportJson() }.apply { maxLines = 1 }))
+        // Option 9 (Search-first) - exactly like the demo: SEARCH on top, then labelled
+        // GROUP / CATEGORY / FILTER rows, then a SHOWING line. Nothing else moved.
+        val showingText = hint("SHOWING: All").apply { setPadding(0, dp(8), 0, 0) }
+        filterShowingText = showingText
         val pg = page(
             label("🔍  1  SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
             label("✅  2  FIX", cPrimary()), // was green cSuccess() — now lavender like EXPORT
-            subtitle("Swipe → to see all 20 categories. Tap a chip to filter — the number is how many were found in it."),
+            filterField.asView(),
+            label("GROUP", if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF8A8A9A.toInt()).top(12),
             groupFlow,
+            label("CATEGORY", if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF8A8A9A.toInt()).top(12),
+            subtitle("Swipe → to see all 20 categories. Tap a chip to filter — the number is how many were found in it."),
             chipFlow,
+            label("FILTER", if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF8A8A9A.toInt()).top(12),
             row(
                 btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions(); toast("All — ${filteredSuggestions().size} shown") }.also { filterAllBtn = it },
                 btn("Patched", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions(); toast("Patched only — ${filteredSuggestions().size} shown") }.also { filterPatchedBtn = it },
                 btn("New", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions(); toast("New only — ${filteredSuggestions().size} shown") }.also { filterNewBtn = it }
             ),
+            showingText,
             btn("Show useless", 2) {
-                showNoop = !showNoop; sugLimit = 10; renderSuggestions()
+                showNoop = !showNoop; if (showNoop) showUnityOnly = false; sugLimit = 10; renderSuggestions()
                 val n = st.suggestions.count { it.kind == "noop" }
-                toast(if (showNoop) "Useless shown — $n useless suggestion(s) in this game" else "Useless hidden")
+                toast(if (showNoop) "Useless only — $n useless suggestion(s)" else "Showing all suggestions again")
             }.also { uselessBtn = it }.top(4),
             btn("Unity/System only", 2) {
-                showUnityOnly = !showUnityOnly; sugLimit = 10; renderSuggestions()
+                showUnityOnly = !showUnityOnly; if (showUnityOnly) showNoop = false; sugLimit = 10; renderSuggestions()
                 val n = st.suggestions.count { isUnitySystem(it) }
                 toast(if (showUnityOnly) "Unity/System only — $n extra suggestion(s)" else "Showing all suggestions again")
             }.also { unityOnlyBtn = it }.top(4),
@@ -1486,7 +1500,6 @@ class MainActivity : AppCompatActivity() {
                 if (h.isEmpty()) toast("No searches yet")
                 else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
             }.top(4),
-            filterField.asView(),
             emptyText, sugList.top(0), moreBtn.top(4),
             patchSelectedBtn.top(4),
             btn("Patch all in a category…", 2) { patchAllInCategory() }.top(4),
@@ -1509,14 +1522,14 @@ class MainActivity : AppCompatActivity() {
         return pg
     }
 
-    // Summary under Analyze: ONE line only — "Finished Analyzing (N Functions)".
+    // Summary under Analyze: ONE line only — "Finished Analysing (N Functions)".
     // Per-category counts already live inside the chips ("Resources • 12"), so the
     // old "Found 114 resources, 400 ads, ..." wall is gone.
     private fun summaryLine(): String {
         if (st.dump == null) return "Nothing analysed yet."
         val sg = st.suggestions
-        if (sg.isEmpty()) return "Finished Analyzing (0 Functions) — no matching functions were found."
-        return "Finished Analyzing (${sg.size} Functions)"
+        if (sg.isEmpty()) return "Finished Analysing (0 Functions) — no matching functions were found."
+        return "Finished Analysing (${sg.size} Functions)"
     }
     private fun catColor(c: String): Int = Hints.colorFor(c)
     private fun catEmoji(c: String): String = Hints.emojiFor(c)
@@ -1622,7 +1635,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Show only these", null)
             .setNegativeButton("Close", null).show()
         dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-            showUnityOnly = true; sugLimit = 10; renderSuggestions(); toast("Unity/System only — ${list.size} shown"); dlg.dismiss()
+            showUnityOnly = true; showNoop = false; sugLimit = 10; renderSuggestions(); toast("Unity/System only — ${list.size} shown"); dlg.dismiss()
         }
     }
     private fun paintFilterButtons() {
@@ -1631,7 +1644,7 @@ class MainActivity : AppCompatActivity() {
         paintSingleChip(filterPatchedBtn, findFilterMode == 1)
         paintSingleChip(filterNewBtn, findFilterMode == 2)
         val n = st.suggestions.count { it.kind == "noop" }
-        uselessBtn.text = if (showNoop) "Hide useless" else "Show useless" + if (n > 0) " ($n)" else ""
+        uselessBtn.text = if (showNoop) "Hide useless filter" else "Show useless" + if (n > 0) " ($n)" else ""
         paintSingleChip(uselessBtn, showNoop)
         if (::unityOnlyBtn.isInitialized) {
             val u = st.suggestions.count { isUnitySystem(it) }
@@ -1642,13 +1655,33 @@ class MainActivity : AppCompatActivity() {
     private fun renderSuggestions() {
         if (!::sugList.isInitialized) return
         paintFilterButtons()
+        // Option 9: typing in Search also filters the GROUP / CATEGORY chips themselves.
+        // Empty search = chips follow the selected group, as before.
+        val q2 = if (::filterField.isInitialized) filterField.text.trim().lowercase() else ""
+        if (q2.isNotEmpty()) {
+            groupButtons.forEach { it.visibility = if (it.text.toString().lowercase().contains(q2)) View.VISIBLE else View.GONE }
+            chipButtons.forEach { it.visibility = if (it.text.toString().lowercase().contains(q2)) View.VISIBLE else View.GONE }
+            if (::favChip.isInitialized) favChip.visibility = if ("favorites".contains(q2)) View.VISIBLE else View.GONE
+        } else {
+            // Search cleared: restore chips to the selected-group rule (same as refreshGroupVisibility).
+            groupButtons.forEach { it.visibility = View.VISIBLE }
+            chipButtons.forEachIndexed { idx, b ->
+                val cat = cats.getOrNull(idx) ?: return@forEachIndexed
+                b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
+            }
+            if (::favChip.isInitialized) favChip.visibility = View.VISIBLE
+        }
+        if (::filterShowingText.isInitialized) {
+            val fName = when (findFilterMode) { 1 -> "Patched"; 2 -> "New"; else -> "All" }
+            filterShowingText.text = "SHOWING: $selectedGroup · $fName · ${filteredSuggestions().size} shown"
+        }
         refreshCatChipLabels()
         sugList.removeAllViews()
         val favs = favKeys() // parsed ONCE per render, shared by filter + all cards
         val list = filteredSuggestions(favs = favs)
         if (list.isEmpty()) {
             emptyText.text = when {
-                st.dump == null -> "Run Analyze to see suggestions."
+                st.dump == null -> "Run Analyse to see suggestions."
                 st.suggestions.isEmpty() -> "No non-void functions with matching names were found."
                 else -> "No matches. Change the filters."
             }
@@ -1677,7 +1710,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun doAnalyze() {
         if (st.patcher == null) { toast("Open libil2cpp.so or the APK first"); go(0); return }
-        if (analyzing) { toast("Already analyzing — wait for it to finish"); return } // double-tap guard
+        if (analyzing) { toast("Already analysing — wait for it to finish"); return } // double-tap guard
         analyzing = true
         // Android 13+: ask once so the Analyze progress notification can actually show.
         // If the user says no, Analyze still runs — the notification just stays hidden.
@@ -1686,8 +1719,8 @@ class MainActivity : AppCompatActivity() {
         }
         // Foreground service: WITHOUT this, Android kills the app when the user locks
         // the screen mid-Analyze (10-60s) and the job dies halfway. PatchService
-        // existed with 0 callers — now it actually runs for Analyze + Build APK.
-        PatchService.start(this, PatchService.JOB_ANALYZE, "Analyzing game...")
+        // existed with 0 callers — now it actually runs for Analyse + Build APK.
+        PatchService.start(this, PatchService.JOB_ANALYZE, "Analysing game...")
         cancelAnalyze = false; cancelAnalyzeBtn.visibility = View.VISIBLE
         val includeAll = includeAllSwitch.isChecked
         bg {
@@ -1709,8 +1742,8 @@ class MainActivity : AppCompatActivity() {
                 val sg = dedupByRva(an.suggestions())
                 st.dump = an; st.suggestions = sg
                 st.dumpReport = "Done.\n" + an.diag.toString()
-                setStatus("Analysis done: ${an.resolvedMethods} methods")
-                log("Analysis done: ${an.resolvedMethods} methods, ${sg.size} suggestions")
+                setStatus("Analysing done: ${an.resolvedMethods} methods")
+                log("Analysing done: ${an.resolvedMethods} methods, ${sg.size} suggestions")
                 ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 10; renderSuggestions(); refreshHint(); refreshFilesInfo()
                     val u = sg.count { isUnitySystem(it) }
                     if (includeAll && u > 0) toast("Include Unity/System added $u extra suggestion(s) — tap Review Unity/System list to check them") }
@@ -1718,12 +1751,12 @@ class MainActivity : AppCompatActivity() {
                 // 3. Cancelled: throw from the callback stops the analyzer loop early,
                 // and the flag check right after analyze() catches the case where the
                 // analyzer swallowed the throw. Cancel always wins, never half-applies.
-                setStatus("Analyze cancelled"); log("Analyze cancelled by user"); an?.close()
-                ui { sumText.text = "Analyze cancelled. Tap Analyze to try again." }
+                setStatus("Analyse cancelled"); log("Analyse cancelled by user"); an?.close()
+                ui { sumText.text = "Analyse cancelled. Tap Analyse to try again." }
             } catch (e: Exception) {
-                val rep = "Analysis failed:\n" + (e.message ?: e.toString()) + "\n\n" + (an?.diag ?: "")
-                st.dumpReport = rep; setStatus("Analysis failed"); log(rep); an?.close()
-                ui { sumText.text = "Analysis failed. Details below."; dumpSummary.text = rep; dumpSummary.visibility = View.VISIBLE }
+                val rep = "Analysing failed:\n" + (e.message ?: e.toString()) + "\n\n" + (an?.diag ?: "")
+                st.dumpReport = rep; setStatus("Analysing failed"); log(rep); an?.close()
+                ui { sumText.text = "Analysing failed. Details below."; dumpSummary.text = rep; dumpSummary.visibility = View.VISIBLE }
             }
             } finally { analyzing = false; PatchService.stop(this); ui { if (::cancelAnalyzeBtn.isInitialized) cancelAnalyzeBtn.visibility = View.GONE } }
         }
@@ -1738,7 +1771,7 @@ class MainActivity : AppCompatActivity() {
         //    hidden because its category chip is off. 5. Favorites also ignores chips.
         val ignoreCats = q.isNotEmpty() || showFavsOnly
         return st.suggestions.filter {
-            (showNoop || showUnityOnly || it.kind != "noop") &&
+            (!showNoop || it.kind == "noop") &&
                 (ignoreCats || (if (cat == null) it.category in selectedCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
                 (!showUnityOnly || isUnitySystem(it)) &&
@@ -1779,7 +1812,7 @@ class MainActivity : AppCompatActivity() {
     // dialog listing every function first, so nothing is patched blind. Same per-patch
     // path as Apply fix (applyOne): history, recent, patched marker, write-through.
     private fun patchAllInCategory() {
-        if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyze first.")
+        if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyse first.")
         if (st.patcher == null) return toast("Open a file first")
         val withCounts = cats.map { c -> c to st.suggestions.count { it.category == c && it.kind != "noop" } }.filter { it.second > 0 }
         if (withCounts.isEmpty()) return toast("No patchable suggestions found.")
@@ -1815,7 +1848,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private fun sendToBatch() {
-        if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyze first.")
+        if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyse first.")
         val sb = StringBuilder()
         for (cat in cats) {
             val top = filteredSuggestions(cat).take(25)
@@ -1832,7 +1865,7 @@ class MainActivity : AppCompatActivity() {
         goPatch(2); toast("Added to the list. Delete lines you do not want and use Dry run first.")
     }
     private fun exportJson() {
-        if (st.dump == null) return toast("Run Analyze first")
+        if (st.dump == null) return toast("Run Analyse first")
         createDoc(REQ_SAVE_JSON, "application/json", st.srcName.removeSuffix(".so").removeSuffix(".apk") + "_dump.json")
     }
     private fun exportSuggestions() {
@@ -1922,7 +1955,7 @@ class MainActivity : AppCompatActivity() {
     // ---------- SETTINGS (tab restored — Log stays removed) ----------
     private fun settingsPage(): ScrollView {
         fun themeBtn(text: String, mode: Int): MaterialButton = MaterialButton(this).apply {
-            this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
+            this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14.5f
             cornerRadius = dp(16); minimumHeight = dp(44)
             val active = prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM) == mode
             backgroundTintList = android.content.res.ColorStateList.valueOf(if (active) primaryFill() else 0x00000000.toInt())
@@ -1946,6 +1979,10 @@ class MainActivity : AppCompatActivity() {
                 if (::dryCheck.isInitialized) dryCheck.isChecked = c
             }
         }
+        // Analysing default - same pattern as Patch Defaults: saved in prefs, read by doAnalyze().
+        includeAllSwitch = sw("Include Unity / System assemblies", prefs.getBoolean("def_include_all", false)).apply {
+            setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean("def_include_all", c).apply() }
+        }
         return page(
             label("🎨  APPEARANCE", cPrimary()),
             card(title("Theme"), subtitle("How Il2Patch looks"),
@@ -1955,6 +1992,10 @@ class MainActivity : AppCompatActivity() {
             label("🎯  DEFAULTS", cPrimary()),
             card(title("Patch defaults"), subtitle("These are used when Find / Patch open."),
                 rva, dry),
+            label("🔍  ANALYSING", cPrimary()),
+            card(title("Analysing"), subtitle("Used when you tap Analyse in Find."),
+                includeAllSwitch,
+                hint("Normally we skip UnityEngine / System so the list stays clean. Turn this ON only if you are hunting a Unity or System function on purpose. Bigger, slower scan.").top(4)),
             label("✨  EFFECTS", cPrimary()),
             // Diamonds, Coins and Gems — ONE row: label left, toggle right, nothing stacked.
             // Switch has no text of its own (the label IS the text), so the whole row fits.
@@ -1990,6 +2031,7 @@ class MainActivity : AppCompatActivity() {
         bg {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""; st.metaFile?.delete(); st.metaFile = null; st.metaName = ""
             filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() }
+            prefs.edit().remove("last_meta_path").remove("last_meta_name").apply()
             File(cacheDir, "input.apk").delete(); File(cacheDir, "signed.apk").delete()
             ui { metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."; sumText.text = summaryLine(); dumpSummary.text = ""; renderSuggestions(); refreshFilesInfo() }
             setStatus("Cache cleared."); toast("Cache cleared")
@@ -2078,6 +2120,7 @@ class MainActivity : AppCompatActivity() {
                 if (old != null && old != f) old.delete()
                 if (!isValidMetadata(f)) { f.delete(); ui { toast("That file is NOT global-metadata.dat — wrong magic, pick the real one") }; return@bg }
                 st.metaFile = f; st.metaName = name
+                prefs.edit().putString("last_meta_path", f.absolutePath).putString("last_meta_name", name).apply()
                 ui { metaText.text = "Metadata: $name (${f.length()} bytes)"; refreshFilesInfo() }; setStatus("Metadata loaded: $name"); log("Metadata loaded: $name")
             }
             REQ_SAVE_SUGG -> {
@@ -2176,7 +2219,8 @@ class MainActivity : AppCompatActivity() {
         val p = Patcher(work); st.patcher = p
         val e = ElfInfo.parse(work); st.elf = e
         val desc = if (e == null) "Not an ELF file (raw hex editing only)" else "ELF ${e.archName()}, ${e.segments.size} loadable segments"
-        ui { patchResult.text = "Nothing yet."; refreshHint(); refreshFilesInfo() }
+        restoreLastMetadata()
+        ui { patchResult.text = "Nothing yet."; refreshHint(); refreshFilesInfo(); if (::metaText.isInitialized && st.metaName.isNotEmpty()) metaText.text = "Metadata: ${st.metaName}" }
         setStatus("Ready: $label"); log("Loaded $label")
     }
 
