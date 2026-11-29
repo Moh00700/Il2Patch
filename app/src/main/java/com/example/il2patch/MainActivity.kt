@@ -138,6 +138,48 @@ class MainActivity : AppCompatActivity() {
     private var lastPatch: HistEntry? = null // 8. last patch, for Compare
     private var showFavsOnly = false // 5. Favorites filter
     private var findFilterMode = 0 // Phase 3: 0=All, 1=Patched, 2=Unpatched
+    private var showNoop = false // hints: noop suggestions hidden by default
+    private var selectedGroup = "All"
+    private val chipGroups = mapOf(
+        "Money" to listOf("Resources", "Shop", "Daily", "Premium"),
+        "Gameplay" to listOf("God Mode", "Damage", "Stats", "Weapons", "Movement", "Enemy", "Vehicle", "Map", "Bars"),
+        "Annoyances" to listOf("Ads", "Tutorial", "Achievements"),
+        "System" to listOf("Save", "Settings")
+    )
+    private val groupButtons = ArrayList<MaterialButton>()
+    private fun hintTier(s: Suggestion): Int {
+        val m = (s.cls + "." + s.method).lowercase()
+        if (m.contains("save") || m.contains("verify") || m.contains("purchase") || m.contains("check") || s.category == "Save" || s.category == "Settings") return 2 // risky
+        if (m.startsWith("get") || m.startsWith("is") || m.startsWith("has") || s.kind == "bool") return 0 // safe getter
+        return 1 // powerful setter / action
+    }
+    private fun whyText(s: Suggestion): String {
+        val tier = hintTier(s)
+        val what = when (s.category) {
+            "Resources" -> "controls a currency / resource the shop shows"
+            "Ads" -> "controls whether an ad shows"
+            "Premium" -> "controls premium / VIP status"
+            "Unlocks" -> "controls whether something is unlocked"
+            "Timers" -> "controls a wait / cooldown timer"
+            "God Mode" -> "controls health / invincibility"
+            "Damage" -> "controls damage dealt"
+            "Stats" -> "controls a player stat"
+            "Weapons" -> "controls a weapon"
+            "Movement" -> "controls speed / movement"
+            "Enemy" -> "controls enemies"
+            "Map" -> "controls the map / location"
+            "Save" -> "writes your save — backup first"
+            "Shop" -> "controls shop prices / buying"
+            "Daily" -> "controls daily rewards"
+            "Settings" -> "controls a game setting — can affect checks"
+            else -> "controls " + s.category.lowercase()
+        }
+        return when (tier) {
+            0 -> "Safe: $what. Patching its return value usually just works."
+            2 -> "Risky: $what. Backup first, test in-game, Undo if it breaks."
+            else -> "Powerful: $what. Test in-game, Undo if it breaks."
+        }
+    }
     private val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
     private val patchedKeys = HashSet<String>() // 11. patched-this-session markers
     private lateinit var historyList: LinearLayout // Start: patch history rows
@@ -312,12 +354,18 @@ class MainActivity : AppCompatActivity() {
         if (v.visibility == View.VISIBLE) v.visibility = View.GONE
         else { v.visibility = View.VISIBLE; v.alpha = 0f; v.animate().alpha(1f).setDuration(200).start() }
     }
+    // Button palette — contrast-safe in BOTH themes. The old bug: Material default =
+    // light-lavender fill + WHITE text. In dark mode that is white-on-lavender =
+    // invisible ("Restore original" in your screenshot). Rule: primary fill is
+    // lavender in dark -> DARK text, dark-purple in light -> WHITE text. Never white-on-lavender.
+    private fun primaryText(): Int = if (isNightNow()) 0xFF1E1B2E.toInt() else 0xFFFFFFFF.toInt()
+    private fun primaryFill(): Int = if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt()
     private fun btn(text: String, kind: Int = 0, f: () -> Unit): MaterialButton {
         val b = when (kind) {
-            1 -> MaterialButton(ContextThemeWrapper(this, R.style.ThemeOverlay_Il2Patch_Tonal))
-            2 -> MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle)
-            3 -> MaterialButton(this).apply { setTextColor(cError().toInt()) } // danger
-            else -> MaterialButton(this)
+            1 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF303030.toInt() else 0xFFE8E0FF.toInt()); setTextColor(cOnSurface().toInt()) } // tonal
+            2 -> MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { setTextColor(cPrimary().toInt()) } // outline, lavender/dark-purple text — never white
+            3 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF3D2323.toInt() else 0xFFFDECEA.toInt()); setTextColor(cError().toInt()) } // danger
+            else -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // primary
         }
         b.text = text; b.isAllCaps = false
         b.typeface = fontBodyMedium(); b.cornerRadius = dp(28); b.minimumHeight = dp(56)
@@ -335,7 +383,7 @@ class MainActivity : AppCompatActivity() {
     // and 8dp side padding, and sit in a wrap-content row with 4dp gaps — so all 5
     // controls fit on one row on a 360dp-wide phone with every label fully visible.
     private fun compactBtn(text: String, kind: Int = 2, f: () -> Unit): MaterialButton {
-        val b = if (kind == 0) MaterialButton(this) // filled = Apply fix (lavender)
+        val b = if (kind == 0) MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // filled = Apply fix
         else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
         b.text = text; b.isAllCaps = false
         b.typeface = fontBodyMedium(); b.textSize = 12f
@@ -373,7 +421,7 @@ class MainActivity : AppCompatActivity() {
     // (MaterialButtonToggleGroup is NOT used anymore — it forces a joined pill bar
     // with dividers and its own checked colour, which is why Patch never matched Find.)
     private fun paintSingleChip(b: MaterialButton, selected: Boolean) {
-        if (selected) { b.backgroundTintList = null; b.background = demoGradient(24); b.setTextColor(0xFFFFFFFF.toInt()) }
+        if (selected) { b.backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); b.background = null; b.setTextColor(primaryText()) }
         else { b.backgroundTintList = android.content.res.ColorStateList.valueOf(0x00000000.toInt()); b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()) }
     }
     // One horizontal swipeable row of separate chips, each sized to its label.
@@ -454,9 +502,8 @@ class MainActivity : AppCompatActivity() {
         val action = MaterialButton(this).apply {
             text = actionText; isAllCaps = false; typeface = fontBodyMedium()
             cornerRadius = dp(14); minimumHeight = dp(40)
-            backgroundTintList = null
-            background = demoGradient(14) // demo: teal -> sky -> blue
-            setTextColor(0xFFFFFFFF.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill())
+            setTextColor(primaryText())
             setPadding(dp(16), 0, dp(16), 0)
             setOnClickListener { onClick() }
         }
@@ -478,7 +525,15 @@ class MainActivity : AppCompatActivity() {
         return c
     }
 
-    private fun sw(text: String, checked: Boolean) = MaterialSwitch(this).apply { this.text = text; isChecked = checked; typeface = fontBody(); setTextColor(cOnSurface().toInt()) }.top(4)
+    // Switches: old Material default = lavender track + WHITE thumb in dark = thumb
+    // vanishes. Now: ON = lavender track + DARK thumb (dark) / dark-purple track +
+    // WHITE thumb (light). OFF = grey track + mid-grey thumb, visible on both.
+    private fun sw(text: String, checked: Boolean) = MaterialSwitch(this).apply {
+        this.text = text; isChecked = checked; typeface = fontBody(); setTextColor(cOnSurface().toInt())
+        val night = isNightNow()
+        thumbTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(if (night) 0xFF1E1B2E.toInt() else 0xFFFFFFFF.toInt(), if (night) 0xFF8A8A8A.toInt() else 0xFF6B6B7A.toInt()))
+        trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(if (night) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt(), if (night) 0xFF3D3D3D.toInt() else 0xFFD9D9E3.toInt()))
+    }.top(4)
     private fun resultText() = tv("Nothing yet.", MR.style.TextAppearance_Material3_BodySmall).apply {
         typeface = fontMono(); textSize = 12f; setTextIsSelectable(true); setTextColor(cOnVariant().toInt())
     }
@@ -953,11 +1008,26 @@ class MainActivity : AppCompatActivity() {
         // (il2patch_settings / "theme") and overwrites this mode back to system.
         AppCompatDelegate.setDefaultNightMode(prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM))
         super.onCreate(savedInstanceState)
+        applySystemBars()
         window.decorView.setBackgroundColor(if ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt())
         work = File(filesDir, "work.bin")
         setContentView(buildUi())
         restore(savedInstanceState)
         showChangelogIfNew()
+    }
+    // System bars (the black circles in the screenshots): status bar + Android nav bar must
+    // match the app theme, and their ICONS must flip too. Light theme = dark icons on
+    // white bars, dark theme = light icons on dark bars. Without this the icons are
+    // white-on-white (light) or grey-on-dark (dark) = invisible.
+    private fun applySystemBars() {
+        val night = isNightNow()
+        window.statusBarColor = if (night) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt()
+        window.navigationBarColor = if (night) 0xFF242424.toInt() else 0xFFFFFFFF.toInt()
+        @Suppress("DEPRECATION")
+        val flags = window.decorView.systemUiVisibility
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (night) flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            else flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
     private fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" }
     private fun showChangelogIfNew() {
@@ -1078,9 +1148,9 @@ class MainActivity : AppCompatActivity() {
             // nav bar -> light-gray label. Using one colour for both made the
             // selected label near-black on dark gray = invisible ("Start").
             val iconSel = if (isNightNow()) 0xFFE9D5FF.toInt() else 0xFF1E1B2E.toInt() // light lavender icon on muted pill
-            val iconUnsel = if (isNightNow()) 0xFFB0B0B0.toInt() else 0xFF6B6B7A.toInt()
-            val labelSel = if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt() // light gray on dark nav
-            val labelUnsel = if (isNightNow()) 0xFFA8A8A8.toInt() else 0xFF6B6B7A.toInt()
+            val iconUnsel = if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt()
+            val labelSel = if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()
+            val labelUnsel = if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt()
             itemIconTintList = android.content.res.ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                 intArrayOf(iconSel, iconUnsel)
@@ -1183,8 +1253,7 @@ class MainActivity : AppCompatActivity() {
             val btn = MaterialButton(this).apply {
                 text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
                 cornerRadius = dp(14); minimumHeight = dp(40)
-                backgroundTintList = null
-                background = demoGradient(14); setTextColor(0xFFFFFFFF.toInt())
+                backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText())
                 setPadding(dp(16), 0, dp(16), 0)
                 setOnClickListener { onClick() }
             }
@@ -1301,6 +1370,30 @@ class MainActivity : AppCompatActivity() {
             b.setPadding(dp(16), 0, dp(16), 0) // same breathing room as Patch chips
             chipRow.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { if (idx > 0) marginStart = dp(8) })
         }
+        // Group row: All + 4 groups. Tapping a group shows ONLY its category chips below.
+        val groupRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val groupNames = listOf("All") + chipGroups.keys.toList()
+        fun refreshGroupVisibility() {
+            chipButtons.forEachIndexed { idx, b ->
+                val cat = cats.getOrNull(idx) ?: return@forEachIndexed
+                b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
+            }
+            groupButtons.forEach { paintSingleChip(it, it.text.toString() == selectedGroup) }
+        }
+        groupNames.forEachIndexed { gi, g ->
+            val gb = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
+                isAllCaps = false; isCheckable = true; isChecked = g == selectedGroup
+                typeface = fontBodyMedium(); styleSegButton(this); text = g
+                setOnClickListener { selectedGroup = g; isChecked = true; sugLimit = 10; refreshGroupVisibility(); renderSuggestions() }
+            }
+            paintSingleChip(gb, g == selectedGroup); groupButtons.add(gb)
+            groupRow.addView(gb, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { if (gi > 0) marginStart = dp(8) })
+        }
+        val groupFlow = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(groupRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
         val chipFlow = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(chipRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -1323,8 +1416,10 @@ class MainActivity : AppCompatActivity() {
             label("🔍  1  SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
             label("✅  2  FIX", cPrimary()), // was green cSuccess() — now lavender like EXPORT
             subtitle("Swipe → to see all 20 categories. Tap a chip to filter — the number is how many were found in it."),
+            groupFlow,
             chipFlow,
             row(btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions() }, btn("Patched ✓", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions() }, btn("Unpatched", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions() }),
+            btn(if (showNoop) "Hide useless" else "Show useless", 2) { showNoop = !showNoop; sugLimit = 10; renderSuggestions() }.top(4),
             btn("🔎 Search history…", 2) {
                 val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
                 if (h.isEmpty()) toast("No searches yet")
@@ -1384,6 +1479,12 @@ class MainActivity : AppCompatActivity() {
         val name = tv(s.cls + "." + s.method, MR.style.TextAppearance_Material3_TitleSmall).apply {
             typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(0, dp(8), 0, 0)
         }
+        // Tier row: ● Safe / Powerful / Risky + WHY line — the user no longer has to guess.
+        val tier = hintTier(s)
+        val tierLabel = when (tier) { 0 -> "●  SAFE — TRY FIRST"; 2 -> "●  RISKY — BACKUP FIRST"; else -> "●  POWERFUL — TEST IT" }
+        val tierColor = when (tier) { 0 -> cSuccess(); 2 -> cError(); else -> cWarning() }
+        val tierV = tv(tierLabel, MR.style.TextAppearance_Material3_LabelSmall).apply { typeface = fontTitle(); setTextColor(tierColor.toInt()) }
+        val whyV = tv(whyText(s), MR.style.TextAppearance_Material3_BodySmall).apply { typeface = fontBody(); setTextColor(cOnVariant().toInt()); setPadding(0, dp(2), 0, 0) }
         // Effect line is coloured: green = safe return-value patch, orange = check what it does first
         val effect = tv(effectText(s), MR.style.TextAppearance_Material3_BodyMedium).apply {
             typeface = fontBodyMedium(); setTextColor((if (s.kind == "noop") cWarning() else cSuccess()).toInt())
@@ -1405,9 +1506,10 @@ class MainActivity : AppCompatActivity() {
         val edit = compactBtn("Edit") { applySuggestion(s) }
         val actions = compactRow(check, star, copy, ap, edit)
         val patchedMark = if (key in patchedKeys) hintSuccess("✓ Patched this session") else null // 11. patched marker
-        return if (patchedMark != null) card(top, name, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
-        else card(top, name, effect, hint("returns " + s.ret + "   " + s.note).top(2), actions)
+        return if (patchedMark != null) card(top, name, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
+        else card(top, name, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), actions)
     }
+    private fun refreshGroupVisibilityPublic() { /* groups are painted in findPage; kept for clarity */ }
     private fun refreshCatChipLabels() {
         // Count inside each chip: total suggestions found in that category (0 before Analyze)
         // ONE pass over the list — old code ran st.suggestions.count{} once per category
@@ -1415,8 +1517,17 @@ class MainActivity : AppCompatActivity() {
         val counts = HashMap<String, Int>()
         for (s in st.suggestions) counts[s.category] = (counts[s.category] ?: 0) + 1
         chipButtons.forEachIndexed { idx, b ->
-            if (idx < cats.size) b.text = "${cats[idx]} • ${counts[cats[idx]] ?: 0}"
+            if (idx < cats.size) {
+                b.text = "${cats[idx]} • ${counts[cats[idx]] ?: 0}"
+                b.alpha = if ((counts[cats[idx]] ?: 0) == 0) 0.45f else 1f // 0 results = dimmed, not gone — user sees Analyze ran
+            }
         }
+        // Group visibility: only the selected group's chips show
+        chipButtons.forEachIndexed { idx, b ->
+            val cat = cats.getOrNull(idx) ?: return@forEachIndexed
+            b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
+        }
+        groupButtons.forEach { paintSingleChip(it, it.text.toString() == selectedGroup) }
     }
     private fun refreshPatchSelectedBtn() {
         if (!::patchSelectedBtn.isInitialized) return
@@ -1514,10 +1625,10 @@ class MainActivity : AppCompatActivity() {
         //    hidden because its category chip is off. 5. Favorites also ignores chips.
         val ignoreCats = q.isNotEmpty() || showFavsOnly
         return st.suggestions.filter {
-            it.kind != "noop" &&
+            (showNoop || it.kind != "noop") &&
                 (ignoreCats || (if (cat == null) it.category in selectedCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
-                (q.isEmpty() || (it.cls + "." + it.method).lowercase().contains(q)) &&
+                (q.isEmpty() || (it.cls + "." + it.method).lowercase().contains(q) || whyText(it).lowercase().contains(q) || (it.note ?: "").lowercase().contains(q)) &&
                 (findFilterMode == 0 || (findFilterMode == 1 && sugKey(it) in patchedKeys) || (findFilterMode == 2 && sugKey(it) !in patchedKeys))
         }.sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
     }
@@ -1699,8 +1810,8 @@ class MainActivity : AppCompatActivity() {
             this.text = text; isAllCaps = false; typeface = fontBodyMedium()
             cornerRadius = dp(16); minimumHeight = dp(44)
             val active = prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM) == mode
-            backgroundTintList = android.content.res.ColorStateList.valueOf(if (active) 0xFF4C1D95.toInt() else 0x00000000.toInt())
-            setTextColor(if (active) 0xFFFFFFFF.toInt() else if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B4B.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(if (active) primaryFill() else 0x00000000.toInt())
+            setTextColor(if (active) primaryText() else if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B4B.toInt())
             setPadding(dp(16), 0, dp(16), 0)
             setOnClickListener {
                 prefs.edit().putInt("night", mode).apply()
@@ -1770,7 +1881,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     override fun onPause() { if (::gemsView.isInitialized) gemsView.stop(); super.onPause() } // gems: stop when backgrounded — was animating (and burning battery) behind other apps
-    override fun onResume() { super.onResume(); if (gemsEnabled && ::gemsView.isInitialized) { gemsView.visibility = View.VISIBLE; gemsView.start() } }
+    override fun onResume() { super.onResume(); applySystemBars(); if (gemsEnabled && ::gemsView.isInitialized) { gemsView.visibility = View.VISIBLE; gemsView.start() } }
     override fun onDestroy() { if (::gemsView.isInitialized) gemsView.stop(); bgExec.shutdown(); super.onDestroy() } // executor threads are non-daemon — without shutdown the process would linger after exit
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
