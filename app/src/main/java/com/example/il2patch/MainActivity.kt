@@ -1034,7 +1034,7 @@ class MainActivity : AppCompatActivity() {
         val v = appVersion(); val seen = prefs.getString("seen_version", "")
         if (seen == v) return
         prefs.edit().putString("seen_version", v).apply()
-        if (seen.isEmpty()) return
+        if (seen.isNullOrEmpty()) return
         MaterialAlertDialogBuilder(this).setTitle("What's new in v$v")
             .setMessage("• Timestamped backups — last 5 kept, restore any date\n• Verify All patches + SHA shown in Files Info\n• Presets: save Address + Type + Value, 1-tap apply, export/import .json\n• Find: search history + Patched / Unpatched filter\n• Metadata check: rejects files that aren't global-metadata.dat")
             .setPositiveButton("Got it", null).show()
