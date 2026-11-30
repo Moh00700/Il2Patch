@@ -659,7 +659,7 @@ class MainActivity : AppCompatActivity() {
     private fun page(vararg views: View) = ScrollView(this).apply {
         setBackgroundColor(android.graphics.Color.TRANSPARENT) // global gems + cBg() behind
         val col = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(32))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(120)) // 120dp bottom: clears the floating nav, last card never hides under it
         }
         views.forEach { col.addView(it) }; addView(col); clipToPadding = false
     }
@@ -2004,7 +2004,7 @@ class MainActivity : AppCompatActivity() {
             // Switch has no text of its own (the label IS the text), so the whole row fits.
             card(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(title("Diamonds, Coins and Gems"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+                addView(title("Falling effects"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
                 addView(sw("", prefs.getBoolean("gems", true)).apply {
                     setOnCheckedChangeListener { _, c ->
                         prefs.edit().putBoolean("gems", c).apply(); gemsEnabled = c
@@ -2019,12 +2019,12 @@ class MainActivity : AppCompatActivity() {
             label("↩  UNDO CHANGES", cPrimary()),
             card(title("Undo Changes"),
                 autoSwitch,
-                hint("Write each change straight into the original file — ON = every patch lands immediately, OFF = patches wait in memory until you save.").top(4)),
+                hint("ON = every patch lands immediately, OFF = patches wait in memory until you save.").top(4)),
             label("🧹  STORAGE", cPrimary()),
             card(title("Clear cache"), subtitle("Clears metadata + APK copies"),
-                btn("Clear cache", 1) { clearCache() }),
+                btn("Clear cache", 2) { clearCache() }),
             label("ABOUT", cPrimary()),
-            card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: app filesDir /backups/  (last 5 per file)\nGitHub: github.com/Moh00700/Il2Patch"),
+            card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: last 5 kept, in the app folder\nGitHub: github.com/Moh00700/Il2Patch"),
                 btn("What's new", 2) { prefs.edit().remove("seen_version").apply(); showChangelogIfNew() })
         )
     }
