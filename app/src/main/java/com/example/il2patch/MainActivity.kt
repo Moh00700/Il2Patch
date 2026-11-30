@@ -1140,12 +1140,9 @@ class MainActivity : AppCompatActivity() {
                 else -> l
             })
         }
-        var s = out.joinToString("\n\n").trim()
-        if (s.length > 1400) { // cut at an item boundary, never mid-sentence ("- NEW: I")
-            val cut = s.lastIndexOf("\n\n", 1400)
-            s = if (cut > 0) s.substring(0, cut) else s.take(1400)
-        }
-        return s
+        // No length cut: the notes area is a ScrollView, so all Latest items
+        // show. The old 1400-char cut silently dropped the last items.
+        return out.joinToString("\n\n").trim()
     }
     private fun showUpdateDialog(tag: String, notes: String, apkUrl: String?) {
         // Custom view, NOT setMessage + 3 dialog buttons: Material stacks those
@@ -1165,33 +1162,44 @@ class MainActivity : AppCompatActivity() {
             addView(body)
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(340))
         }
+        // BUG WAS HERE (screenshot 01/12): the dialog root had no width, so the
+        // button row measured WRAP_CONTENT and the weighted Download button got
+        // ~0 width — its text wrapped one letter per line. Fix: root + row are
+        // MATCH_PARENT, ALL three buttons share the row by weight, and every
+        // button is single-line with minWidth 0 so none can be squeezed.
         val downloadBtn = MaterialButton(this).apply {
-            text = "Download update"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
-            cornerRadius = dp(14)
+            text = "Download"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
+            cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
+            setPadding(dp(8), 0, dp(8), 0); insetLeft = 0; insetRight = 0
             backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText())
         }
         val viewBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "View release"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
-            cornerRadius = dp(14)
+            text = "View release"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
+            cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
+            setPadding(dp(8), 0, dp(8), 0); insetLeft = 0; insetRight = 0
         }
         // No materialButtonTextStyle attr exists — a plain MaterialButton with a
         // transparent background is the text-button look.
         val laterBtn = MaterialButton(this).apply {
-            text = "Later"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
-            cornerRadius = dp(14)
+            text = "Later"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
+            cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
+            setPadding(dp(8), 0, dp(8), 0); insetLeft = 0; insetRight = 0
             backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
             strokeWidth = 0; setTextColor(cOnVariant().toInt())
         }
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             setPadding(dp(16), dp(12), dp(16), dp(16))
-            addView(downloadBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(viewBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            addView(laterBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(downloadBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            addView(viewBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            addView(laterBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.6f))
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(scroll); addView(btnRow)
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, dp(340)))
+            addView(btnRow)
         }
         val dialog = MaterialAlertDialogBuilder(this).setTitle("Update available — $tag").setView(root).create()
         downloadBtn.setOnClickListener {
