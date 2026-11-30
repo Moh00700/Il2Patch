@@ -1976,14 +1976,14 @@ class MainActivity : AppCompatActivity() {
     // One method = one card. The analyzer emits one Suggestion per keyword match,
     // so get_QuestFocusGroupChangeAllowed matched BOTH Bars and Daily and showed twice
     // with the same RVA 0x225C6E0. First occurrence wins (Bars sorts before Daily).
-    private // Unity gate: the Include Unity/System switch in Settings is the LIVE gate,
+    // Unity gate: the Include Unity/System switch in Settings is the LIVE gate,
 // not just an Analyse-time option. OFF = no Unity/System data anywhere in
 // Find (main list, Unity-only, Review, Batch), and both Unity buttons hidden —
 // even if the current list was analysed earlier with the switch ON.
 private fun unityAllowed(): Boolean =
     ::includeAllSwitch.isInitialized && includeAllSwitch.isChecked
 
-fun dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
+    private fun dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
     private fun filteredSuggestions(cat: String? = null, favs: Set<String> = favKeys()): List<Suggestion> {
         val q = filterField.text.trim().lowercase()
         // 4. Typing a name searches ALL categories — a name search should never be
