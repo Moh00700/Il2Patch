@@ -1,11 +1,8 @@
-name: Build Il2Patch APK
+name: Build Il2Patch
 
-# MANUAL ONLY: committing / pushing files runs NOTHING.
-# A release is made ONLY when you press Actions -> Build Il2Patch APK -> Run workflow.
 on:
   workflow_dispatch:
 
-# The release job creates a GitHub Release - it needs write permission.
 permissions:
   contents: write
 
@@ -14,109 +11,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build release APK
+        run: ./gradlew assembleRelease --stacktrace
+        env:
+          VERSION_NAME: 1.0.${{ github.run_number }}
+          VERSION_CODE: ${{ github.run_number }}
+
+      - name: Rename APK
+        run: |
+          ls -R app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/app-release.apk Il2Patch-v1.0.${{ github.run_number }}.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Il2Patch-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Il2Patch-v1.0.${{ github.run_number }}
+          path: Il2Patch-v1.0.${{ github.run_number }}.apk
 
-  release:
-    # Double-lock: this job can ONLY run from a manual Run workflow click.
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # ONE version, computed once, used for everything:
-      # tag = v1.0.<run> | filename = Il2Patch-v1.0.<run>.apk | in-app version = 1.0.<run>
-      - name: Set version from run number
-        run: |
-          echo "VER=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
-          echo "Version for this run: 1.0.${{ github.run_number }} (code ${{ github.run_number }})"
-          if [ -f app/build.gradle.kts ]; then
-            sed -i -E 's/versionName = "[^"]*"/versionName = "1.0.${{ github.run_number }}"/; s/versionCode = [0-9]+/versionCode = ${{ github.run_number }}/' app/build.gradle.kts
-            grep -E "versionName|versionCode" app/build.gradle.kts
-          elif [ -f app/build.gradle ]; then
-            sed -i -E "s/versionName '[^']*'/versionName '1.0.${{ github.run_number }}'/; s/versionName \"[\"]*\"/versionName \"1.0.${{ github.run_number }}\"/; s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" app/build.gradle
-            grep -E "versionName|versionCode" app/build.gradle
-          else
-            echo "ERROR: no app/build.gradle or app/build.gradle.kts found" && exit 1
-          fi
-
-      - name: Build release APK
-        run: ./gradlew assembleRelease --stacktrace
-
-      # SAME SIGNATURE EVERY RUN: never generate a keystore in the runner.
-      # Old code made a NEW debug.keystore on every fresh runner, so every
-      # build had a DIFFERENT signature and Android forced uninstall.
-      # Now every run signs with ONE keystore in the repo: keystore/release.keystore.
-      # One-time setup: generate it once in Termux, commit it, never touch it again.
-      # First build with it needs ONE last uninstall, every build after installs over.
-      - name: Sign release APK (only if the build left it unsigned)
-        run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | head -n1)
-          KS="keystore/release.keystore"
-          if [ ! -f "$KS" ]; then
-            echo "WARNING: keystore/release.keystore not in repo yet - generating a throwaway key for this build only. This build will NOT update over the old install. Commit the keystore, then rebuild."
-            mkdir -p keystore
-            keytool -genkeypair -v -keystore "$KS" \
-              -storepass android -keypass android -alias androiddebugkey \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US" -noprompt
-          fi
-          if [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
-            "$APKSIGNER" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
-              --out app/build/outputs/apk/release/app-release-signed.apk \
-              app/build/outputs/apk/release/app-release-unsigned.apk
-          else
-            cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app-release-signed.apk
-          fi
-          "$APKSIGNER" verify app/build/outputs/apk/release/app-release-signed.apk
-
-      - name: Rename APK to versioned filename
-        run: |
-          cp app/build/outputs/apk/release/app-release-signed.apk "Il2Patch-v${VER}.apk"
-          ls -lh "Il2Patch-v${VER}.apk"
-
-      # NEW RELEASE EVERY RUN: tag is v1.0.<run number>, unique per run.
-      - name: Create a new release for this run
+      - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ env.VER }}
-          name: Il2Patch v${{ env.VER }}
-          body: |
-            Auto-built from main - commit ${{ github.sha }} - Run ${{ github.run_number }} - Version ${{ env.VER }}
-            Install this APK over the previous one. The in-app version (Settings / About) is the same ${{ env.VER }}.
-          files: Il2Patch-v${{ env.VER }}.apk
-          fail_on_unmatched_files: true
-          make_latest: true
+          tag_name: v1.0.${{ github.run_number }}
+          name: Il2Patch v1.0.${{ github.run_number }}
+          files: Il2Patch-v1.0.${{ github.run_number }}.apk
+          generate_release_notes: true
