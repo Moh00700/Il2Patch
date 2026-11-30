@@ -1086,11 +1086,11 @@ class MainActivity : AppCompatActivity() {
         version.trim().removePrefix("v").substringAfterLast(".").toIntOrNull() ?: 0
     private fun checkForUpdate(silent: Boolean) {
         // Silent = on app open, at most once a day. Manual = Settings button, always.
-        if (silent) {
-            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-            if (prefs.getString("last_update_check", "") == today) return
-            prefs.edit().putString("last_update_check", today).apply()
-        }
+        // BUG WAS HERE: "today" was marked checked BEFORE the network call, so if
+        // you opened the app once before a release existed, every later open that
+        // day skipped the check. Now it's only marked AFTER a successful fetch.
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        if (silent && prefs.getString("last_update_check", "") == today) return
         bg {
             try {
                 val conn = java.net.URL("https://api.github.com/repos/Moh00700/Il2Patch/releases/latest").openConnection() as java.net.HttpURLConnection
@@ -1104,38 +1104,111 @@ class MainActivity : AppCompatActivity() {
                     ?.replace("\\n", "\n")?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: ""
                 val apk = Regex("\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.apk)\"").find(json)?.groupValues?.get(1)
                 latestTag = tag; latestApkUrl = apk; latestNotes = body
+                // Only now, after a successful fetch, count today as checked.
+                prefs.edit().putString("last_update_check", today).apply()
                 val current = runNumberOf(appVersion()); val latest = runNumberOf(tag)
                 ui {
                     if (::updateStatusText.isInitialized) updateStatusText.text =
                         if (latest > current) "Update available: $tag" else "You're on the latest version ($tag)"
                     if (latest <= current) { if (!silent) toast("You're up to date — ${appVersion()}"); return@ui }
-                    if (silent && prefs.getString("dismissed_update_tag", "") == tag) return@ui
+                    // Later = snooze until tomorrow, not dismiss forever.
+                    if (silent && prefs.getString("dismissed_update_tag", "") == tag
+                        && prefs.getString("dismissed_update_day", "") == today) return@ui
                     showUpdateDialog(tag, body, apk)
                 }
             } catch (e: Exception) { if (!silent) toast("Update check failed — no internet?") }
         }
     }
-    private fun showUpdateDialog(tag: String, notes: String, apkUrl: String?) {
-        val msg = if (notes.isNotEmpty()) notes.take(900) else "A newer build is on GitHub."
-        MaterialAlertDialogBuilder(this).setTitle("Update available — $tag")
-            .setMessage(msg + "\n\nCurrent: v" + appVersion())
-            .setPositiveButton("Download update") { _, _ ->
-                if (apkUrl == null) { openUrl("https://github.com/Moh00700/Il2Patch/releases/latest"); return@setPositiveButton }
-                try {
-                    val req = android.app.DownloadManager.Request(android.net.Uri.parse(apkUrl))
-                        .setTitle("Il2Patch $tag")
-                        .setDescription("Downloading update… tap the notification to install")
-                        .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "Il2Patch-$tag.apk")
-                        .setMimeType("application/vnd.android.package-archive")
-                    (getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(req)
-                    toast("Downloading $tag — tap the notification when it finishes")
-                } catch (e: Exception) { openUrl(apkUrl) }
-            }
-            .setNeutralButton("Later") { _, _ -> prefs.edit().putString("dismissed_update_tag", tag).apply() }
-            .setNegativeButton("View release") { _, _ -> openUrl("https://github.com/Moh00700/Il2Patch/releases/tag/$tag") }
-            .show()
+    // Release body is raw CHANGELOG.md: "# Il2Patch…", "## Latest", "- FIX:…".
+    // The update dialog must show cleaned LATEST only — no "#", no "##", no "-",
+    // no Earlier section, blank line between every item, never cut mid-item.
+    private fun cleanReleaseNotes(raw: String): String {
+        val out = mutableListOf<String>()
+        for (line in raw.lines()) {
+            val l = line.trim()
+            if (l.isEmpty()) continue
+            if (l.startsWith("## ") && l.contains("Earlier", ignoreCase = true)) break // Earlier cut here
+            if (l.startsWith("# ")) continue // dialog title already says what's new
+            out.add(when {
+                l.startsWith("## ") -> l.removePrefix("## ").uppercase()
+                l.startsWith("- ") -> "• " + l.removePrefix("- ")
+                l.startsWith("• ") -> l
+                else -> l
+            })
+        }
+        var s = out.joinToString("\n\n").trim()
+        if (s.length > 1400) { // cut at an item boundary, never mid-sentence ("- NEW: I")
+            val cut = s.lastIndexOf("\n\n", 1400)
+            s = if (cut > 0) s.substring(0, cut) else s.take(1400)
+        }
+        return s
     }
+    private fun showUpdateDialog(tag: String, notes: String, apkUrl: String?) {
+        // Custom view, NOT setMessage + 3 dialog buttons: Material stacks those
+        // buttons vertically when the message is long, and Download fell off-screen.
+        // Now: scrollable notes on top, ONE horizontal button row pinned at the bottom.
+        val cleaned = cleanReleaseNotes(notes)
+        val msg = if (cleaned.isNotEmpty()) cleaned else "A newer build is on GitHub."
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+            addView(TextView(context).apply {
+                text = msg + "\n\nCurrent: v" + appVersion()
+                textSize = 15f; setTextColor(cOnSurface().toInt())
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val scroll = ScrollView(this).apply {
+            addView(body)
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(340))
+        }
+        val downloadBtn = MaterialButton(this).apply {
+            text = "Download update"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
+            cornerRadius = dp(14)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText())
+        }
+        val viewBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "View release"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
+            cornerRadius = dp(14)
+        }
+        val laterBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTextStyle).apply {
+            text = "Later"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
+        }
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(16))
+            addView(downloadBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(viewBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(laterBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(scroll); addView(btnRow)
+        }
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("Update available — $tag").setView(root).create()
+        downloadBtn.setOnClickListener {
+            dialog.dismiss()
+            if (apkUrl == null) { openUrl("https://github.com/Moh00700/Il2Patch/releases/latest"); return@setOnClickListener }
+            try {
+                val req = android.app.DownloadManager.Request(android.net.Uri.parse(apkUrl))
+                    .setTitle("Il2Patch $tag")
+                    .setDescription("Downloading update… tap the notification to install")
+                    .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "Il2Patch-$tag.apk")
+                    .setMimeType("application/vnd.android.package-archive")
+                (getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(req)
+                toast("Downloading $tag — tap the notification when it finishes")
+            } catch (e: Exception) { openUrl(apkUrl) }
+        }
+        // Later = snooze until tomorrow (same-day silent checks skip it, manual still works).
+        laterBtn.setOnClickListener {
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            prefs.edit().putString("dismissed_update_tag", tag).putString("dismissed_update_day", today).apply()
+            dialog.dismiss()
+        }
+        viewBtn.setOnClickListener { dialog.dismiss(); openUrl("https://github.com/Moh00700/Il2Patch/releases/tag/$tag") }
+        dialog.show()
+    }
+
     private fun openUrl(url: String) {
         try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
         catch (e: Exception) { toast("Couldn't open browser") }
