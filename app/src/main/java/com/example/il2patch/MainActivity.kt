@@ -190,6 +190,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var uselessBtn: MaterialButton
     private var showUnityOnly = false // Find: show ONLY the extra suggestions Include Unity/System adds
     private lateinit var unityOnlyBtn: MaterialButton
+    private lateinit var reviewUnityBtn: MaterialButton
     // The analyzer only emits these classes when Include Unity/System is ON (includeAll=true).
     // Game code never lives in these namespaces, so this is exactly the "extra" set.
     private fun isUnitySystem(s: Suggestion): Boolean {
@@ -204,6 +205,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var clearHistoryBtn: MaterialButton // Start: hidden when history is empty
     private lateinit var recentList: LinearLayout // Find: recently patched rows
     private lateinit var patchSelectedBtn: MaterialButton // Find: "Patch selected (n)"
+    private lateinit var patchAllBtn: MaterialButton // Find: hidden when no suggestions
+    private lateinit var addBatchBtn: MaterialButton // Find: hidden when no suggestions
+    private lateinit var techDetailsBtn: MaterialButton // Find: hidden until something is analysed
     private var analyzing = false // guards double-tap Analyze
     @Volatile private var cancelAnalyze = false // 3. Cancel Analyze flag — checked on every analyzer progress callback
     private lateinit var cancelAnalyzeBtn: MaterialButton // 3. Find: Cancel button, only visible while analyzing
@@ -1576,6 +1580,7 @@ class MainActivity : AppCompatActivity() {
             toggle(dumpSummary)
             techBtn?.text = if (dumpSummary.visibility == View.VISIBLE) "Hide technical details" else "Show technical details"
         }
+        techDetailsBtn = techBtn!!
         val run = card(
             title("🔍  Analyse"),
             subtitle("Reads every class and method and picks the ones that likely control gems / coins, ads, premium, stats, weapons, movement, enemies, map, saves, shop, daily rewards, settings, vehicles or bars. Names are hints — always test in-game."),
@@ -1652,7 +1657,7 @@ class MainActivity : AppCompatActivity() {
         val exp = card(
             title("📤  Export"),
             subtitle("Save results as JSON so you can share them, compare two versions of a game, or keep a backup of what you found."),
-            row(btn("Suggestions", 1) { exportSuggestions() }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything", 1) { exportJson() }.apply { maxLines = 1 }))
+            row(btn("Suggestions", 2) { exportSuggestions() }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything", 2) { exportJson() }.apply { maxLines = 1 }))
         // Option 9 (Search-first) - exactly like the demo: SEARCH on top, then labelled
         // GROUP / CATEGORY / FILTER rows, then a SHOWING line. Nothing else moved.
         val pg = page(
@@ -1674,12 +1679,13 @@ class MainActivity : AppCompatActivity() {
                 toast(if (showNoop) "Useless only — $n useless suggestion(s)" else "Showing all suggestions again")
             }.also { uselessBtn = it }.top(4),
             btn("Unity/System only", 2) {
+                if (!unityAllowed()) { showUnityOnly = false; toast("Include Unity/System is OFF — turn it ON in Settings, then Analyse again"); renderSuggestions(); return@btn }
                 showUnityOnly = !showUnityOnly; if (showUnityOnly) showNoop = false; sugLimit = 10; renderSuggestions()
                 val n = st.suggestions.count { isUnitySystem(it) }
                 toast(if (showUnityOnly) "Unity/System only — $n extra suggestion(s)" else "Showing all suggestions again")
             }.also { unityOnlyBtn = it }.top(4),
-            btn("Review Unity/System list…", 2) { showUnitySystemList() }.top(4),
-            btn("🔎 Search history…", 2) {
+            btn("Review Unity/System list", 2) { showUnitySystemList() }.also { reviewUnityBtn = it }.top(4),
+            btn("🔎 Search history", 2) {
                 val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
                 if (h.isEmpty()) toast("No searches yet")
                 else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
@@ -1688,8 +1694,8 @@ class MainActivity : AppCompatActivity() {
             filterField.asView(),
             emptyText, sugList.top(0), moreBtn.top(4),
             patchSelectedBtn.top(4),
-            btn("Patch all in a category…", 2) { patchAllInCategory() }.top(4),
-            btn("Add shown to Batch list", 2) { sendToBatch() }.top(8),
+            btn("Patch all in a category", 2) { patchAllInCategory() }.top(4).also { patchAllBtn = it },
+            btn("Add shown to Batch list", 2) { sendToBatch() }.top(8).also { addBatchBtn = it },
             label("🕘  RECENTLY PATCHED", cPrimary()),
             card(title("Recently patched"), subtitle("Tap Use to fill one in again in Patch."),
                 recentList.top(4)),
@@ -1708,14 +1714,14 @@ class MainActivity : AppCompatActivity() {
         return pg
     }
 
-    // Summary under Analyze: ONE line only — "Finished Analysing (N Functions)".
+    // Summary under Analyze: ONE line only — "Finished Analysing (N suggestions)".
     // Per-category counts already live inside the chips ("Resources • 12"), so the
     // old "Found 114 resources, 400 ads, ..." wall is gone.
     private fun summaryLine(): String {
         if (st.dump == null) return "Nothing analysed yet."
         val sg = st.suggestions
-        if (sg.isEmpty()) return "Finished Analysing (0 Functions) — no matching functions were found."
-        return "Finished Analysing (${sg.size} Functions)"
+        if (sg.isEmpty()) return "Finished Analysing (0 suggestions) — no matching functions were found."
+        return "Finished Analysing (${sg.size} suggestions)"
     }
     private fun catColor(c: String): Int = Hints.colorFor(c)
     private fun catEmoji(c: String): String = Hints.emojiFor(c)
@@ -1814,6 +1820,11 @@ class MainActivity : AppCompatActivity() {
     // Full list of the Unity/System extras — RVA + name + category, one per line —
     // so you can check each one and decide whether it is worth keeping.
     private fun showUnitySystemList() {
+        if (!unityAllowed()) {
+            showUnityOnly = false; sugLimit = 10; renderSuggestions()
+            toast("Include Unity/System is OFF — turn it ON in Settings, then Analyse again")
+            return
+        }
         val list = st.suggestions.filter { isUnitySystem(it) }.sortedBy { it.rva }
         if (list.isEmpty()) {
             // Prove what the +200 actually are instead of claiming Unity/System is off:
@@ -1845,6 +1856,10 @@ class MainActivity : AppCompatActivity() {
         val n = st.suggestions.count { it.kind == "noop" }
         uselessBtn.text = if (showNoop) "Hide useless filter" else "Show useless" + if (n > 0) " ($n)" else ""
         paintSingleChip(uselessBtn, showNoop)
+        if (!unityAllowed()) showUnityOnly = false
+        val unityVis = if (unityAllowed()) View.VISIBLE else View.GONE
+        if (::unityOnlyBtn.isInitialized) unityOnlyBtn.visibility = unityVis
+        if (::reviewUnityBtn.isInitialized) reviewUnityBtn.visibility = unityVis
         if (::unityOnlyBtn.isInitialized) {
             val u = st.suggestions.count { isUnitySystem(it) }
             unityOnlyBtn.text = if (showUnityOnly) "Hide Unity/System filter" else "Unity/System only" + if (u > 0) " ($u)" else ""
@@ -1873,9 +1888,19 @@ class MainActivity : AppCompatActivity() {
                 else -> "No matches. Change the filters."
             }
             emptyText.visibility = View.VISIBLE; moreBtn.visibility = View.GONE
+            // Nothing to patch yet — hide the action buttons instead of leaving
+            // tappable buttons that do nothing (same rule as Clear history).
+            if (::patchSelectedBtn.isInitialized) patchSelectedBtn.visibility = View.GONE
+            if (::patchAllBtn.isInitialized) patchAllBtn.visibility = View.GONE
+            if (::addBatchBtn.isInitialized) addBatchBtn.visibility = View.GONE
+            if (::techDetailsBtn.isInitialized) techDetailsBtn.visibility = if (st.dump == null) View.GONE else View.VISIBLE
             return
         }
         emptyText.visibility = View.GONE
+        if (::patchSelectedBtn.isInitialized) patchSelectedBtn.visibility = View.VISIBLE
+        if (::patchAllBtn.isInitialized) patchAllBtn.visibility = View.VISIBLE
+        if (::addBatchBtn.isInitialized) addBatchBtn.visibility = View.VISIBLE
+        if (::techDetailsBtn.isInitialized) techDetailsBtn.visibility = View.VISIBLE
         list.take(sugLimit).forEachIndexed { i, s ->
             val c = suggestionCard(s, favs); sugList.addView(c); if (i < 10) c.enter(i * 30L)
         }
@@ -1951,7 +1976,14 @@ class MainActivity : AppCompatActivity() {
     // One method = one card. The analyzer emits one Suggestion per keyword match,
     // so get_QuestFocusGroupChangeAllowed matched BOTH Bars and Daily and showed twice
     // with the same RVA 0x225C6E0. First occurrence wins (Bars sorts before Daily).
-    private fun dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
+    private // Unity gate: the Include Unity/System switch in Settings is the LIVE gate,
+// not just an Analyse-time option. OFF = no Unity/System data anywhere in
+// Find (main list, Unity-only, Review, Batch), and both Unity buttons hidden —
+// even if the current list was analysed earlier with the switch ON.
+private fun unityAllowed(): Boolean =
+    ::includeAllSwitch.isInitialized && includeAllSwitch.isChecked
+
+fun dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
     private fun filteredSuggestions(cat: String? = null, favs: Set<String> = favKeys()): List<Suggestion> {
         val q = filterField.text.trim().lowercase()
         // 4. Typing a name searches ALL categories — a name search should never be
@@ -1961,6 +1993,7 @@ class MainActivity : AppCompatActivity() {
             (!showNoop || it.kind == "noop") &&
                 (ignoreCats || (if (cat == null) it.category in selectedCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
+                (unityAllowed() || !isUnitySystem(it)) &&
                 (!showUnityOnly || isUnitySystem(it)) &&
                 (q.isEmpty() || run {
                     val rvaHex = "%X".format(it.rva).lowercase()
@@ -2177,7 +2210,14 @@ class MainActivity : AppCompatActivity() {
         }
         // Analysing default - same pattern as Patch Defaults: saved in prefs, read by doAnalyze().
         includeAllSwitch = sw("Include Unity / System assemblies", prefs.getBoolean("def_include_all", false)).apply {
-            setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean("def_include_all", c).apply() }
+            setOnCheckedChangeListener { _, c ->
+                prefs.edit().putBoolean("def_include_all", c).apply()
+                // Live gate: OFF hides Unity data + both Unity buttons right away,
+                // even from a list analysed with it ON. ON shows the buttons again
+                // (re-Analyse to actually fill the list with Unity/System).
+                if (!c) showUnityOnly = false
+                if (::sugList.isInitialized) renderSuggestions()
+            }
         }
         return page(
             label("🎨  APPEARANCE", cPrimary()),
