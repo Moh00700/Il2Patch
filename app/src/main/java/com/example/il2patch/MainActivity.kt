@@ -201,6 +201,7 @@ class MainActivity : AppCompatActivity() {
             c.startsWith("mscorlib") || c.startsWith("netstandard")
     }
     private lateinit var historyList: LinearLayout // Start: patch history rows
+    private lateinit var clearHistoryBtn: MaterialButton // Start: hidden when history is empty
     private lateinit var recentList: LinearLayout // Find: recently patched rows
     private lateinit var patchSelectedBtn: MaterialButton // Find: "Patch selected (n)"
     private var analyzing = false // guards double-tap Analyze
@@ -516,6 +517,8 @@ class MainActivity : AppCompatActivity() {
         }
         val titleV = tv(cleanText(titleText), MR.style.TextAppearance_Material3_TitleMedium).apply {
             typeface = fontTitle(); setTextColor(cOnSurface().toInt()); textSize = 18f
+            // "Undo last change" must read in full — 2 lines, never cut to "Undo last…"
+            maxLines = 2; ellipsize = TextUtils.TruncateAt.END
         }
         val subV = tv(subtitleText, MR.style.TextAppearance_Material3_BodySmall).apply {
             // NO maxLines=1 / ellipsize here — that clipped "Revert every patch this session"
@@ -659,7 +662,7 @@ class MainActivity : AppCompatActivity() {
     private fun page(vararg views: View) = ScrollView(this).apply {
         setBackgroundColor(android.graphics.Color.TRANSPARENT) // global gems + cBg() behind
         val col = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(120)) // 120dp bottom: clears the floating nav, last card never hides under it
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(96)) // 96dp bottom: just clears the floating nav (~80dp) + a small gap — was 120dp, left a big empty strip
         }
         views.forEach { col.addView(it) }; addView(col); clipToPadding = false
     }
@@ -824,6 +827,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshHistory() {
         if (!::historyList.isInitialized) return
         runOnUiThread { // recordHistory runs inside bg{} — views must only change on the UI thread
+            if (::clearHistoryBtn.isInitialized) clearHistoryBtn.visibility = if (history.isEmpty()) View.GONE else View.VISIBLE
             historyList.removeAllViews()
             if (history.isEmpty()) {
                 historyList.addView(hint("No patches yet this session."))
@@ -1145,8 +1149,45 @@ class MainActivity : AppCompatActivity() {
         // The old code returned here even when forced — that is why the
         // Settings button did nothing after it cleared seen_version.
         if (!force && seen.isNullOrEmpty()) return
+        // Single source of truth is CHANGELOG.md on GitHub — both the
+        // auto-popup and the Settings button fetch it, so you only
+        // ever edit that ONE file.
+        // on GitHub. Fetch it — so you only ever edit that ONE file.
+        // No internet / fetch fails = fall back to the built-in copy.
+        bg {
+            try {
+                // Try main, then master — wrong branch = 404 = silent fallback to old text.
+                var raw = ""
+                for (branch in listOf("main", "master")) {
+                    try {
+                        val c = java.net.URL("https://raw.githubusercontent.com/Moh00700/Il2Patch/$branch/CHANGELOG.md").openConnection() as java.net.HttpURLConnection
+                        c.setRequestProperty("User-Agent", "Il2Patch")
+                        c.connectTimeout = 8000; c.readTimeout = 8000
+                        if (c.responseCode == 200) { raw = c.inputStream.bufferedReader().readText(); c.disconnect(); break }
+                        c.disconnect()
+                    } catch (e: Exception) { /* try next branch */ }
+                }
+                // "# Il2Patch — What's new" is skipped: the dialog already has that title.
+                // "## Latest" / "## Earlier" become headers. EVERY item gets a blank
+                // line after it — that is what was missing in the crammed dialog.
+                val cleaned = raw.lines()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .filter { !it.startsWith("# ") }
+                    .joinToString("\n\n") { line ->
+                        when {
+                            line.startsWith("## ") -> line.removePrefix("## ").uppercase()
+                            line.startsWith("- ") -> "• " + line.removePrefix("- ")
+                            else -> line
+                        }
+                    }.trim()
+                ui { showChangelogDialog(v, if (cleaned.isNotEmpty()) cleaned else changelogText()) }
+            } catch (e: Exception) { ui { showChangelogDialog(v, changelogText()) } }
+        }
+    }
+    private fun showChangelogDialog(v: String, text: String) {
         MaterialAlertDialogBuilder(this).setTitle("What's new in v$v")
-            .setMessage(changelogText())
+            .setMessage(text)
             .setPositiveButton("Got it", null).show()
     }
     private fun isNightNow(): Boolean =
@@ -1347,10 +1388,13 @@ class MainActivity : AppCompatActivity() {
             }
             val tV = tv(titleText, MR.style.TextAppearance_Material3_TitleMedium).apply {
                 typeface = fontTitle(); textSize = 18f
+                // Full text, never "…": 2 lines is enough for "global-metadata.dat"
+                // to show as "global-metadata." / "dat". Truncating hid what the row is.
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                 setTextColor(cOnSurface().toInt())
             }
             val sV = tv(subtitleText, MR.style.TextAppearance_Material3_BodySmall).apply {
-                textSize = 13f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                textSize = 13f; maxLines = 2; ellipsize = TextUtils.TruncateAt.END // subtitle must explain the row, not hide it
                 setTextColor(cOnVariant().toInt())
                 alpha = 1f
             }
@@ -1421,7 +1465,7 @@ class MainActivity : AppCompatActivity() {
         // 1. Auto-backup — pristine copy made the moment the file loaded.
         val backupCard = card(
             title("💾  Backup"),
-            subtitle("Auto-backup saved on load. Last 5 kept in app folder /backups/. Restore picks a date — a bad patch never loses your game."),
+            subtitle("Auto-backup saved on load. Last 5 kept in the app folder. Restore picks a date — a bad patch never loses your game."),
             row(btn("Restore", 2) { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
         // 3. Patch history — every patch this session, each with its own Undo.
         historyList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1429,7 +1473,7 @@ class MainActivity : AppCompatActivity() {
             title("📜  Patch history"),
             subtitle("Every patch this session. Undo just one, without touching the rest."),
             historyList.top(4),
-            btn("Clear history", 2) { history.clear(); refreshHistory() }.top(4))
+            btn("Clear history", 2) { history.clear(); refreshHistory() }.top(4).also { clearHistoryBtn = it })
         refreshHistory()
         val startViews = mutableListOf<View>()
         if (continueCard != null) startViews.add(continueCard)
