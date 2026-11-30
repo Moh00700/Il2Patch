@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.il2patch"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "3.9"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("VERSION_NAME") ?: "3.9"
     }
 
     buildTypes {
