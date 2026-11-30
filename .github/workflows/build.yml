@@ -26,17 +26,17 @@ jobs:
 
       - name: Find Termux keystore
         run: |
-          ls -R | head -n 100
+          ls -la
+          ls -la .github/workflows/keystore/ || true
           if [ -f keystore/release.keystore ]; then
-            echo "KEYSTORE_FILE=keystore/release.keystore" >> $GITHUB_ENV
+            KEYSTORE_FILE=keystore/release.keystore
           elif [ -f .github/workflows/keystore/release.keystore ]; then
-            echo "KEYSTORE_FILE=.github/workflows/keystore/release.keystore" >> $GITHUB_ENV
+            KEYSTORE_FILE=.github/workflows/keystore/release.keystore
           else
-            echo "ERROR: release.keystore NOT FOUND"
-            echo "Found in screenshot at: .github/workflows/keystore/release.keystore"
-            echo "Expected at: keystore/release.keystore OR .github/workflows/keystore/release.keystore"
+            echo "ERROR: release.keystore NOT FOUND in either location"
             exit 1
           fi
+          echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> $GITHUB_ENV
           echo "Using keystore: $KEYSTORE_FILE"
           ls -lh "$KEYSTORE_FILE"
 
@@ -48,6 +48,7 @@ jobs:
 
       - name: Sign APK with Termux keystore
         run: |
+          echo "Keystore for this step: $KEYSTORE_FILE"
           UNSIGNED=app/build/outputs/apk/release/app-release-unsigned.apk
           if [ ! -f "$UNSIGNED" ]; then
             UNSIGNED=app/build/outputs/apk/release/app-release.apk
