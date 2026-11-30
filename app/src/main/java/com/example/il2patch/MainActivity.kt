@@ -123,7 +123,7 @@ class MainActivity : AppCompatActivity() {
         "Resources", "Ads", "Premium", "Unlocks", "Timers", "Tutorial", "Achievements", "God Mode", "Damage",
         "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars"
     )
-    private lateinit var filterShowingText: TextView // Option 9 SHOWING line under FILTER
+    private lateinit var filterShowingText: TextView // kept for compat — SHOWING line removed from Find
     private lateinit var filterField: Field
     private lateinit var sugList: LinearLayout
     private lateinit var emptyText: TextView
@@ -1312,7 +1312,10 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { onClick() }
             }
         }
-        restoreLastMetadata()
+        // Do NOT restore metadata here: this runs while the Start page is being built,
+        // before the user taps Continue. Restoring here made Files Info show the metadata
+        // as loaded even though the .so was not loaded yet. Metadata is restored only
+        // on Continue tap and in finishLoad(), after a file is actually loaded.
         val metaSub = if (st.metaName.isEmpty()) "Game metadata file" else st.metaName
         // Mockup subtitles: short + honest. File name replaces the subtitle once picked.
         val libSub = if (st.srcName.isEmpty()) "Native code library" else st.srcName
@@ -1444,8 +1447,8 @@ class MainActivity : AppCompatActivity() {
             addView(chipRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         }
-        filterField = Field("Search groups or categories...", 1, false,
-            "🔎 Type to filter groups / categories / suggestions, e.g. gem, ads, money. Leave empty to see everything.")
+        filterField = Field("Search suggestions...", 1, false,
+            "🔎 Search inside the cards below — Class, Method, RVA, category, return type, e.g. QuestBoard, getGems, 225C6E0, Ads. Leave empty to see everything.")
         sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
         moreBtn = btn("Show more", 2) { sugLimit += 10; renderSuggestions() }
@@ -1459,12 +1462,9 @@ class MainActivity : AppCompatActivity() {
             row(btn("Suggestions", 1) { exportSuggestions() }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything", 1) { exportJson() }.apply { maxLines = 1 }))
         // Option 9 (Search-first) - exactly like the demo: SEARCH on top, then labelled
         // GROUP / CATEGORY / FILTER rows, then a SHOWING line. Nothing else moved.
-        val showingText = hint("SHOWING: All").apply { setPadding(0, dp(8), 0, 0) }
-        filterShowingText = showingText
         val pg = page(
             label("🔍  1  SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
             label("✅  2  FIX", cPrimary()), // was green cSuccess() — now lavender like EXPORT
-            filterField.asView(),
             label("GROUP", cPrimary()).top(12),
             groupFlow,
             label("CATEGORY", cPrimary()).top(12),
@@ -1475,7 +1475,6 @@ class MainActivity : AppCompatActivity() {
                 btn("Patched", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions(); toast("Patched only — ${filteredSuggestions().size} shown") }.also { filterPatchedBtn = it },
                 btn("New", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions(); toast("New only — ${filteredSuggestions().size} shown") }.also { filterNewBtn = it }
             ),
-            showingText,
             btn("Show useless", 2) {
                 showNoop = !showNoop; if (showNoop) showUnityOnly = false; sugLimit = 10; renderSuggestions()
                 val n = st.suggestions.count { it.kind == "noop" }
@@ -1492,6 +1491,8 @@ class MainActivity : AppCompatActivity() {
                 if (h.isEmpty()) toast("No searches yet")
                 else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
             }.top(4),
+            label("🔎  SEARCH SUGGESTIONS", cPrimary()).top(8),
+            filterField.asView(),
             emptyText, sugList.top(0), moreBtn.top(4),
             patchSelectedBtn.top(4),
             btn("Patch all in a category…", 2) { patchAllInCategory() }.top(4),
@@ -1542,8 +1543,15 @@ class MainActivity : AppCompatActivity() {
             addView(pill); addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             addView(hint("RVA 0x%X".format(s.rva)).apply { typeface = fontMono() })
         }
-        val name = tv(s.cls + "." + s.method, MR.style.TextAppearance_Material3_TitleSmall).apply {
+        // Split "QuestBoard.get__HasClaimableAchievements" into two labelled lines:
+        // Class: QuestBoard
+        // Method: get__HasClaimableAchievements
+        // Long method names wrap onto the next line instead of running off the card.
+        val classV = tv("Class: " + s.cls, MR.style.TextAppearance_Material3_TitleSmall).apply {
             typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(0, dp(8), 0, 0)
+        }
+        val methodV = tv("Method: " + s.method, MR.style.TextAppearance_Material3_TitleSmall).apply {
+            typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(0, dp(2), 0, 0)
         }
         // Tier row: ● Safe / Powerful / Risky + WHY line — the user no longer has to guess.
         val tier = hintTier(s)
@@ -1582,8 +1590,8 @@ class MainActivity : AppCompatActivity() {
             addW(check, 0.7f); addW(star, 0.9f); addW(copy, 1.0f); addW(ap, 1.5f); addW(edit, 0.9f)
         }
         val patchedMark = if (key in patchedKeys) hintSuccess("✓ Patched this session") else null // 11. patched marker
-        return if (patchedMark != null) card(top, name, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
-        else card(top, name, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), actions)
+        return if (patchedMark != null) card(top, classV, methodV, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
+        else card(top, classV, methodV, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), actions)
     }
     private fun refreshGroupVisibilityPublic() { /* groups are painted in findPage; kept for clarity */ }
     private fun refreshCatChipLabels() {
@@ -1653,26 +1661,14 @@ class MainActivity : AppCompatActivity() {
     private fun renderSuggestions() {
         if (!::sugList.isInitialized) return
         paintFilterButtons()
-        // Option 9: typing in Search also filters the GROUP / CATEGORY chips themselves.
-        // Empty search = chips follow the selected group, as before.
-        val q2 = if (::filterField.isInitialized) filterField.text.trim().lowercase() else ""
-        if (q2.isNotEmpty()) {
-            groupButtons.forEach { it.visibility = if (it.text.toString().lowercase().contains(q2)) View.VISIBLE else View.GONE }
-            chipButtons.forEach { it.visibility = if (it.text.toString().lowercase().contains(q2)) View.VISIBLE else View.GONE }
-            if (::favChip.isInitialized) favChip.visibility = if ("favorites".contains(q2)) View.VISIBLE else View.GONE
-        } else {
-            // Search cleared: restore chips to the selected-group rule (same as refreshGroupVisibility).
-            groupButtons.forEach { it.visibility = View.VISIBLE }
-            chipButtons.forEachIndexed { idx, b ->
-                val cat = cats.getOrNull(idx) ?: return@forEachIndexed
-                b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
-            }
-            if (::favChip.isInitialized) favChip.visibility = View.VISIBLE
+        // Search now only filters the suggestion CARDS below — GROUP / CATEGORY
+        // chips always follow the selected group, never hide while typing.
+        groupButtons.forEach { it.visibility = View.VISIBLE }
+        chipButtons.forEachIndexed { idx, b ->
+            val cat = cats.getOrNull(idx) ?: return@forEachIndexed
+            b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
         }
-        if (::filterShowingText.isInitialized) {
-            val fName = when (findFilterMode) { 1 -> "Patched"; 2 -> "New"; else -> "All" }
-            filterShowingText.text = "SHOWING: $selectedGroup · $fName · ${filteredSuggestions().size} shown"
-        }
+        if (::favChip.isInitialized) favChip.visibility = View.VISIBLE
         refreshCatChipLabels()
         sugList.removeAllViews()
         val favs = favKeys() // parsed ONCE per render, shared by filter + all cards
@@ -1773,7 +1769,16 @@ class MainActivity : AppCompatActivity() {
                 (ignoreCats || (if (cat == null) it.category in selectedCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
                 (!showUnityOnly || isUnitySystem(it)) &&
-                (q.isEmpty() || (it.cls + "." + it.method).lowercase().contains(q) || whyText(it).lowercase().contains(q) || (it.note ?: "").lowercase().contains(q)) &&
+                (q.isEmpty() || run {
+                    val rvaHex = "%X".format(it.rva).lowercase()
+                    val qNo0x = q.removePrefix("0x")
+                    (it.cls + "." + it.method).lowercase().contains(q) ||
+                    it.cls.lowercase().contains(q) || it.method.lowercase().contains(q) ||
+                    it.category.lowercase().contains(q) || it.kind.lowercase().contains(q) ||
+                    it.value.lowercase().contains(q) || it.ret.lowercase().contains(q) ||
+                    rvaHex.contains(qNo0x) ||
+                    whyText(it).lowercase().contains(q) || (it.note ?: "").lowercase().contains(q)
+                }) &&
                 (findFilterMode == 0 || (findFilterMode == 1 && (sugKey(it) in patchedKeys || it.rva in patchedRvas)) || (findFilterMode == 2 && sugKey(it) !in patchedKeys && it.rva !in patchedRvas))
         }.distinctBy { it.rva } // safety net: even if a stale list ever contains a dup RVA, render it once
             .sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
