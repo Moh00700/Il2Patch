@@ -19,18 +19,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Show repo layout
+        run: |
+          pwd
+          ls -la
+          ls -la app || true
+          find . -maxdepth 3 -name "gradlew" -o -name "build.gradle*" -o -name "settings.gradle*" | head -n 50
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build release APK
-        run: ./gradlew assembleRelease --stacktrace
+        run: gradle assembleRelease --stacktrace
         env:
           VERSION_NAME: 1.0.${{ github.run_number }}
           VERSION_CODE: ${{ github.run_number }}
 
       - name: Rename APK
         run: |
-          ls -R app/build/outputs/apk/release/
+          find app -name "*.apk" | head -n 20
           cp app/build/outputs/apk/release/app-release.apk Il2Patch-v1.0.${{ github.run_number }}.apk
 
       - name: Upload APK
