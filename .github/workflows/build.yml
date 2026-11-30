@@ -39,9 +39,20 @@ jobs:
           echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> $GITHUB_ENV
           echo "Using keystore: $KEYSTORE_FILE"
           ls -lh "$KEYSTORE_FILE"
+          # app/build.gradle.kts has a genKeystore task that generates a FRESH keypair
+          # on every run if it can't find a keystore — that fresh key is why a new
+          # APK won't install over the old one. Copy the committed keystore to
+          # every path it could be looking for, so it finds ours instead.
+          mkdir -p keystore app
+          cp "$KEYSTORE_FILE" keystore/release.keystore
+          cp "$KEYSTORE_FILE" release.keystore
+          cp "$KEYSTORE_FILE" app/release.keystore
+          cp "$KEYSTORE_FILE" app/keystore.jks
+          cp "$KEYSTORE_FILE" keystore.jks
+          ls -lh keystore/release.keystore release.keystore app/release.keystore
 
       - name: Build release APK (unsigned)
-        run: gradle assembleRelease --stacktrace
+        run: gradle assembleRelease -x genKeystore --stacktrace
         env:
           VERSION_NAME: 1.0.${{ github.run_number }}
           VERSION_CODE: ${{ github.run_number }}
