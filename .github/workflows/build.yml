@@ -24,15 +24,21 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Check Termux keystore exists
+      - name: Find Termux keystore
         run: |
-          if [ ! -f keystore/release.keystore ]; then
-            echo "ERROR: keystore/release.keystore NOT FOUND in repo"
-            echo "Commit your Termux-made keystore at keystore/release.keystore first."
-            ls -la keystore || true
+          ls -R | head -n 100
+          if [ -f keystore/release.keystore ]; then
+            echo "KEYSTORE_FILE=keystore/release.keystore" >> $GITHUB_ENV
+          elif [ -f .github/workflows/keystore/release.keystore ]; then
+            echo "KEYSTORE_FILE=.github/workflows/keystore/release.keystore" >> $GITHUB_ENV
+          else
+            echo "ERROR: release.keystore NOT FOUND"
+            echo "Found in screenshot at: .github/workflows/keystore/release.keystore"
+            echo "Expected at: keystore/release.keystore OR .github/workflows/keystore/release.keystore"
             exit 1
           fi
-          ls -lh keystore/release.keystore
+          echo "Using keystore: $KEYSTORE_FILE"
+          ls -lh "$KEYSTORE_FILE"
 
       - name: Build release APK (unsigned)
         run: gradle assembleRelease --stacktrace
@@ -46,11 +52,11 @@ jobs:
           if [ ! -f "$UNSIGNED" ]; then
             UNSIGNED=app/build/outputs/apk/release/app-release.apk
           fi
-          echo "Signing: $UNSIGNED"
+          echo "Signing: $UNSIGNED with $KEYSTORE_FILE"
           ls -lh "$UNSIGNED"
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -n 1)
           echo "apksigner: $APKSIGNER"
-          "$APKSIGNER" sign             --ks keystore/release.keystore             --ks-pass pass:android             --key-pass pass:android             --ks-key-alias androiddebugkey             --out Il2Patch-v1.0.${{ github.run_number }}.apk             "$UNSIGNED"
+          "$APKSIGNER" sign             --ks "$KEYSTORE_FILE"             --ks-pass pass:android             --key-pass pass:android             --ks-key-alias androiddebugkey             --out Il2Patch-v1.0.${{ github.run_number }}.apk             "$UNSIGNED"
           "$APKSIGNER" verify --verbose Il2Patch-v1.0.${{ github.run_number }}.apk
 
       - name: Upload APK
