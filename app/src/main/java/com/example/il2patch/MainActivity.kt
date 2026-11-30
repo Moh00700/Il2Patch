@@ -1170,20 +1170,20 @@ class MainActivity : AppCompatActivity() {
         val downloadBtn = MaterialButton(this).apply {
             text = "Download"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
             cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
-            setPadding(dp(8), 0, dp(8), 0); insetLeft = 0; insetRight = 0
+            setPadding(dp(8), 0, dp(8), 0)
             backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText())
         }
         val viewBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "View release"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
             cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
-            setPadding(dp(8), 0, dp(8), 0); insetLeft = 0; insetRight = 0
+            setPadding(dp(8), 0, dp(8), 0)
         }
         // No materialButtonTextStyle attr exists — a plain MaterialButton with a
         // transparent background is the text-button look.
         val laterBtn = MaterialButton(this).apply {
             text = "Later"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
             cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
-            setPadding(dp(8), 0, dp(8), 0); insetLeft = 0; insetRight = 0
+            setPadding(dp(8), 0, dp(8), 0)
             backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
             strokeWidth = 0; setTextColor(cOnVariant().toInt())
         }
