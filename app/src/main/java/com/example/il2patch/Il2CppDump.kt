@@ -912,18 +912,23 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
             if (!target[i]) continue
             if (!firstImg) w.write(",\n")
             firstImg = false
-            w.write("    {\"name\": ${q(str(imgName[i]))}, \"types\": [\n")
+            w.write("    {\n")
+            w.write("      \"name\": ${q(str(imgName[i]))},\n")
+            w.write("      \"types\": [\n")
             var firstT = true
             for (t in imgTypeStart[i] until imgTypeStart[i] + imgTypeCount[i]) {
                 if (t < 0 || t >= tdCount || tdMethodCount[t] == 0) continue
                 if (!firstT) w.write(",\n")
                 firstT = false
                 val root = rootOf(t)
-                w.write("      {\"namespace\": ${q(str(tdNs[root]))}, \"name\": ${q(className(t))}, \"methods\": [\n")
+                w.write("      {\n")
+                w.write("        \"namespace\": ${q(str(tdNs[root]))},\n")
+                w.write("        \"name\": ${q(className(t))},\n")
+                w.write("        \"methods\": [\n")
                 for (k in 0 until tdMethodCount[t]) {
                     val r = buildRow(i, t, tdMethodStart[t] + k)
                     if (k > 0) w.write(",\n")
-                    w.write("        {\"name\": ${q(r.name)}, \"rva\": ${hex(r.rva)}, \"offset\": ${hex(r.fileOff)}, ")
+                    w.write("          {\"name\": ${q(r.name)}, \"rva\": ${hex(r.rva)}, \"offset\": ${hex(r.fileOff)}, ")
                     w.write("\"returns\": ${q(r.ret)}, \"static\": ${r.isStatic}, \"token\": ${hex(r.token)}, \"params\": [")
                     for (p in r.paramTypes.indices) {
                         if (p > 0) w.write(", ")
@@ -931,9 +936,9 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
                     }
                     w.write("]}")
                 }
-                w.write("\n      ]}")
+                w.write("\n        ]\n      }")
             }
-            w.write("\n    ]}")
+            w.write("\n      ]\n    }")
         }
         w.write("\n  ],\n")
         writeSuggestionsBody(w, sugg)
@@ -954,16 +959,32 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
     }
 
     private fun writeSuggestionsBody(w: Writer, sugg: List<Suggestion>) {
+        // Pretty: one field per line, fixed order, sorted category -> class -> method,
+        // deduped by RVA (same function in Bars + Daily used to appear twice).
+        val sorted = sugg.distinctBy { it.rva }
+            .sortedWith(compareBy({ it.category }, { it.cls }, { it.method }))
+        val byCat = sorted.groupBy { it.category }.toSortedMap()
+        w.write("  \"count\": ${sorted.size},\n")
+        w.write("  \"byCategory\": {")
+        w.write(byCat.entries.joinToString(", ") { (c, v) -> "${q(c)}: ${v.size}" })
+        w.write("},\n")
         w.write("  \"suggestions\": [\n")
-        for (n in sugg.indices) {
-            val s = sugg[n]
+        for (n in sorted.indices) {
+            val s = sorted[n]
             if (n > 0) w.write(",\n")
-            w.write(
-                "    {\"category\": ${q(s.category)}, \"class\": ${q(s.cls)}, \"method\": ${q(s.method)}, " +
-                    "\"rva\": ${hex(s.rva)}, \"offset\": ${hex(s.fileOff)}, \"returns\": ${q(s.ret)}, " +
-                    "\"params\": ${q(s.params)}, \"patchType\": ${q(s.kind)}, \"value\": ${q(s.value)}, " +
-                    "\"batch\": ${q(s.batchLine())}, \"note\": ${q(s.note)}}"
-            )
+            w.write("    {\n")
+            w.write("      \"category\": ${q(s.category)},\n")
+            w.write("      \"class\": ${q(s.cls)},\n")
+            w.write("      \"method\": ${q(s.method)},\n")
+            w.write("      \"rva\": ${hex(s.rva)},\n")
+            w.write("      \"offset\": ${hex(s.fileOff)},\n")
+            w.write("      \"returns\": ${q(s.ret)},\n")
+            w.write("      \"params\": ${q(s.params)},\n")
+            w.write("      \"patchType\": ${q(s.kind)},\n")
+            w.write("      \"value\": ${q(s.value)},\n")
+            w.write("      \"batch\": ${q(s.batchLine())},\n")
+            w.write("      \"note\": ${q(s.note)}\n")
+            w.write("    }")
         }
         w.write("\n  ]\n")
     }
