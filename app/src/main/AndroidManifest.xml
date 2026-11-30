@@ -32,8 +32,9 @@
          (the service still runs). Requested at runtime before Analyze / Build APK. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- No internet — app is fully offline by design -->
-    <!-- Intentionally NO INTERNET permission -->
+    <!-- Internet — ONLY for the update check (GitHub Releases) + APK download.
+         Patching / analysing stays fully offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-feature
         android:name="android.hardware.touchscreen"
