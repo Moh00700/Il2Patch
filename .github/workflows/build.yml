@@ -5,7 +5,7 @@ name: Build Il2Patch APK
 on:
   workflow_dispatch:
 
-# The release job creates a GitHub Release — it needs write permission.
+# The release job creates a 【entity-GitHub¦canonical_name=GitHub】 Release — it needs write permission.
 permissions:
   contents: write
 
@@ -84,7 +84,7 @@ jobs:
       # "What's new" show this same number automatically.
       - name: Set version from run number
         run: |
-          echo "VER=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "VER=1.0.${{ 【entity-github¦canonical_name=GitHub】.run_number }}" >> "$GITHUB_ENV"
           echo "Version for this run: 1.0.${{ github.run_number }} (code ${{ github.run_number }})"
           if [ -f app/build.gradle.kts ]; then
             sed -i -E 's/versionName = "[^"]*"/versionName = "1.0.${{ github.run_number }}"/; s/versionCode = [0-9]+/versionCode = ${{ github.run_number }}/' app/build.gradle.kts
@@ -99,20 +99,28 @@ jobs:
       - name: Build release APK
         run: gradle assembleRelease --stacktrace --parallel --configure-on-demand
 
-      - name: Generate debug keystore (only if missing)
+      # SAME SIGNATURE EVERY RUN: the old step generated a NEW debug.keystore on
+      # every run (GitHub runners are fresh VMs, ~/.android is empty each time),
+      # so every build had a DIFFERENT signature -> Android refused to update
+      # over the old install and forced uninstall. Now the keystore lives IN
+      # the repo (keystore/release.keystore) and every run signs with THAT one.
+      # ONE-TIME SETUP: generate it once in Termux, commit it, then never
+      # touch it again. First build with it needs ONE last uninstall, every
+      # build after that installs over the previous one.
+      - name: Sign release APK (only if the build left it unsigned)
         run: |
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | head -n1)
+          KS="keystore/release.keystore"
+          if [ ! -f "$KS" ]; then
+            echo "WARNING: keystore/release.keystore not in repo yet - generating a throwaway key for this build only. This build will NOT update over the old install. Follow the one-time setup, commit the keystore, then rebuild."
+            mkdir -p keystore
+            keytool -genkeypair -v -keystore "$KS" \
               -storepass android -keypass android -alias androiddebugkey \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US" -noprompt
           fi
-
-      - name: Sign release APK (only if the build left it unsigned)
-        run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | head -n1)
           if [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
-            "$APKSIGNER" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android \
+            "$APKSIGNER" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
               --out app/build/outputs/apk/release/app-release-signed.apk \
               app/build/outputs/apk/release/app-release-unsigned.apk
           else
