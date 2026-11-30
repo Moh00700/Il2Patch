@@ -389,7 +389,7 @@ class MainActivity : AppCompatActivity() {
         b.maxLines = 1; b.ellipsize = android.text.TextUtils.TruncateAt.END // 1 line, always — "Restore original…" wrapped and got its bottom cut off
         b.minimumWidth = 0
         b.typeface = fontBodyMedium(); b.textSize = 13.5f; b.cornerRadius = dp(28); b.minimumHeight = dp(48)
-        b.insetTop = 0; b.insetBottom = 0; b.insetLeft = 0; b.insetRight = 0
+        b.insetTop = 0; b.insetBottom = 0
         b.setPadding(dp(8), 0, dp(8), 0)
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
@@ -411,7 +411,7 @@ class MainActivity : AppCompatActivity() {
         b.typeface = fontBodyMedium(); b.textSize = 12.5f
         b.cornerRadius = dp(10); b.minimumHeight = dp(32); b.minimumWidth = 0
         b.setPadding(dp(6), 0, dp(6), 0)
-        b.insetTop = 0; b.insetBottom = 0; b.insetLeft = 0; b.insetRight = 0
+        b.insetTop = 0; b.insetBottom = 0
         b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
@@ -482,7 +482,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun styleSegButton(b: MaterialButton) {
         b.cornerRadius = dp(24); b.textSize = 13f; b.isAllCaps = false
-        b.insetTop = 0; b.insetBottom = 0; b.insetLeft = 0; b.insetRight = 0
+        b.insetTop = 0; b.insetBottom = 0
         b.minimumWidth = 0; b.minWidth = 0 // MaterialButton's default min-width pushes the last segment (Search) off-screen
         b.setPadding(dp(4), 0, dp(4), 0)
     }
