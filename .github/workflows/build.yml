@@ -83,4 +83,9 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Il2Patch v1.0.${{ github.run_number }}
           files: Il2Patch-v1.0.${{ github.run_number }}.apk
+          # What's new comes from CHANGELOG.md at the repo root —
+          # edit that file before running the workflow and the
+          # Release page will show it. generate_release_notes adds
+          # the commit list underneath.
+          body_path: CHANGELOG.md
           generate_release_notes: true
