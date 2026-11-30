@@ -1170,8 +1170,13 @@ class MainActivity : AppCompatActivity() {
             text = "View release"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
             cornerRadius = dp(14)
         }
-        val laterBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTextStyle).apply {
+        // No materialButtonTextStyle attr exists — a plain MaterialButton with a
+        // transparent background is the text-button look.
+        val laterBtn = MaterialButton(this).apply {
             text = "Later"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14f
+            cornerRadius = dp(14)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+            strokeWidth = 0; setTextColor(cOnVariant().toInt())
         }
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
