@@ -1053,6 +1053,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(buildUi())
         restore(savedInstanceState)
         showChangelogIfNew()
+        checkForUpdate(silent = true) // update dialog only if a newer Release exists
     }
     // System bars (the black circles in the screenshots): status bar + Android nav bar must
     // match the app theme, and their ICONS must flip too. Light theme = dark icons on
@@ -1072,6 +1073,69 @@ class MainActivity : AppCompatActivity() {
     // Changelog text — keep in sync with CHANGELOG.md at the repo root
     // (the workflow puts that file into every GitHub Release).
     private fun changelogText(): String = "• Find: SEARCH SUGGESTIONS box under Search history — searches Class, Method, RVA, category, return type\n• Find: cards now show Class: / Method: on two lines, no more one long name\n• Find: SHOWING line removed, search under FIX removed\n• Start: metadata no longer loads before you tap Continue — Files Info shows No Files Loaded until then\n• Settings: last card no longer hides under the bottom nav\n• About: version now matches the Release (v1.0.<run>)\n• Timestamped backups — last 5 kept, restore any date\n• Verify All patches + SHA shown in Files Info\n• Presets: save Address + Type + Value, 1-tap apply, export/import .json"
+    // ---------- IN-APP UPDATE CHECK (GitHub Releases) ----------
+    private var latestTag: String? = null
+    private var latestApkUrl: String? = null
+    private var latestNotes: String = ""
+    private lateinit var updateStatusText: TextView
+    private fun runNumberOf(version: String): Int =
+        version.trim().removePrefix("v").substringAfterLast(".").toIntOrNull() ?: 0
+    private fun checkForUpdate(silent: Boolean) {
+        // Silent = on app open, at most once a day. Manual = Settings button, always.
+        if (silent) {
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            if (prefs.getString("last_update_check", "") == today) return
+            prefs.edit().putString("last_update_check", today).apply()
+        }
+        bg {
+            try {
+                val conn = java.net.URL("https://api.github.com/repos/Moh00700/Il2Patch/releases/latest").openConnection() as java.net.HttpURLConnection
+                conn.setRequestProperty("Accept", "application/vnd.github+json")
+                conn.setRequestProperty("User-Agent", "Il2Patch")
+                conn.connectTimeout = 8000; conn.readTimeout = 8000
+                if (conn.responseCode != 200) { if (!silent) toast("Update check failed (GitHub ${conn.responseCode})"); return@bg }
+                val json = conn.inputStream.bufferedReader().readText(); conn.disconnect()
+                val tag = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.get(1) ?: return@bg
+                val body = Regex("\"body\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(json)?.groupValues?.get(1)
+                    ?.replace("\\n", "\n")?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: ""
+                val apk = Regex("\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.apk)\"").find(json)?.groupValues?.get(1)
+                latestTag = tag; latestApkUrl = apk; latestNotes = body
+                val current = runNumberOf(appVersion()); val latest = runNumberOf(tag)
+                ui {
+                    if (::updateStatusText.isInitialized) updateStatusText.text =
+                        if (latest > current) "Update available: $tag" else "You're on the latest version ($tag)"
+                    if (latest <= current) { if (!silent) toast("You're up to date — ${appVersion()}"); return@ui }
+                    if (silent && prefs.getString("dismissed_update_tag", "") == tag) return@ui
+                    showUpdateDialog(tag, body, apk)
+                }
+            } catch (e: Exception) { if (!silent) toast("Update check failed — no internet?") }
+        }
+    }
+    private fun showUpdateDialog(tag: String, notes: String, apkUrl: String?) {
+        val msg = if (notes.isNotEmpty()) notes.take(900) else "A newer build is on GitHub."
+        MaterialAlertDialogBuilder(this).setTitle("Update available — $tag")
+            .setMessage(msg + "\n\nCurrent: v" + appVersion())
+            .setPositiveButton("Download update") { _, _ ->
+                if (apkUrl == null) { openUrl("https://github.com/Moh00700/Il2Patch/releases/latest"); return@setPositiveButton }
+                try {
+                    val req = android.app.DownloadManager.Request(android.net.Uri.parse(apkUrl))
+                        .setTitle("Il2Patch $tag")
+                        .setDescription("Downloading update… tap the notification to install")
+                        .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "Il2Patch-$tag.apk")
+                        .setMimeType("application/vnd.android.package-archive")
+                    (getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(req)
+                    toast("Downloading $tag — tap the notification when it finishes")
+                } catch (e: Exception) { openUrl(apkUrl) }
+            }
+            .setNeutralButton("Later") { _, _ -> prefs.edit().putString("dismissed_update_tag", tag).apply() }
+            .setNegativeButton("View release") { _, _ -> openUrl("https://github.com/Moh00700/Il2Patch/releases/tag/$tag") }
+            .show()
+    }
+    private fun openUrl(url: String) {
+        try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+        catch (e: Exception) { toast("Couldn't open browser") }
+    }
     private fun showChangelogIfNew() { showChangelog(force = false) }
     private fun showChangelog(force: Boolean) {
         val v = appVersion(); val seen = prefs.getString("seen_version", "")
@@ -2032,7 +2096,9 @@ class MainActivity : AppCompatActivity() {
                 btn("Clear cache", 2) { clearCache() }),
             label("ABOUT", cPrimary()),
             card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: last 5 kept, in the app folder\nGitHub: github.com/Moh00700/Il2Patch"),
-                btn("What's new", 2) { showChangelog(force = true) })
+                btn("What's new", 2) { showChangelog(force = true) },
+                btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(4),
+                hint("Checks GitHub Releases for a newer build.").top(4).also { updateStatusText = it })
         )
     }
 
