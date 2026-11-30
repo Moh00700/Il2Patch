@@ -1069,13 +1069,20 @@ class MainActivity : AppCompatActivity() {
             else flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
     private fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" }
-    private fun showChangelogIfNew() {
+    // Changelog text — keep in sync with CHANGELOG.md at the repo root
+    // (the workflow puts that file into every GitHub Release).
+    private fun changelogText(): String = "• Find: SEARCH SUGGESTIONS box under Search history — searches Class, Method, RVA, category, return type\n• Find: cards now show Class: / Method: on two lines, no more one long name\n• Find: SHOWING line removed, search under FIX removed\n• Start: metadata no longer loads before you tap Continue — Files Info shows No Files Loaded until then\n• Settings: last card no longer hides under the bottom nav\n• About: version now matches the Release (v1.0.<run>)\n• Timestamped backups — last 5 kept, restore any date\n• Verify All patches + SHA shown in Files Info\n• Presets: save Address + Type + Value, 1-tap apply, export/import .json"
+    private fun showChangelogIfNew() { showChangelog(force = false) }
+    private fun showChangelog(force: Boolean) {
         val v = appVersion(); val seen = prefs.getString("seen_version", "")
-        if (seen == v) return
+        if (!force && seen == v) return
         prefs.edit().putString("seen_version", v).apply()
-        if (seen.isNullOrEmpty()) return
+        // First install: show only when the user ASKED for it (force).
+        // The old code returned here even when forced — that is why the
+        // Settings button did nothing after it cleared seen_version.
+        if (!force && seen.isNullOrEmpty()) return
         MaterialAlertDialogBuilder(this).setTitle("What's new in v$v")
-            .setMessage("• Timestamped backups — last 5 kept, restore any date\n• Verify All patches + SHA shown in Files Info\n• Presets: save Address + Type + Value, 1-tap apply, export/import .json\n• Find: search history + Patched / Unpatched filter\n• Metadata check: rejects files that aren't global-metadata.dat")
+            .setMessage(changelogText())
             .setPositiveButton("Got it", null).show()
     }
     private fun isNightNow(): Boolean =
@@ -2025,7 +2032,7 @@ class MainActivity : AppCompatActivity() {
                 btn("Clear cache", 2) { clearCache() }),
             label("ABOUT", cPrimary()),
             card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: last 5 kept, in the app folder\nGitHub: github.com/Moh00700/Il2Patch"),
-                btn("What's new", 2) { prefs.edit().remove("seen_version").apply(); showChangelogIfNew() })
+                btn("What's new", 2) { showChangelog(force = true) })
         )
     }
 
