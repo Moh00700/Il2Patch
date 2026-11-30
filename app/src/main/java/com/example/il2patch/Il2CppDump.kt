@@ -420,6 +420,7 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
         parseMetadata()
 
         target = BooleanArray(imgCount) { includeAll || !isSystemImage(str(imgName[it])) }
+        includeUnitySystem = includeAll
         val names = ArrayList<String>()
         for (i in 0 until imgCount) if (target[i]) names.add(str(imgName[i]))
         d("Assemblies analysed: ${names.size} of $imgCount" + if (names.size <= 8) " (" + names.joinToString(", ") + ")" else "")
@@ -877,9 +878,26 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
         }
     }
 
+    // Set by analyze(): false = the Include Unity/System switch was OFF.
+    // suggestions() MUST respect it even if the UI forgets to filter, because
+    // Unity/System classes can also live inside the game's own assembly
+    // (Assembly-CSharp), where the image-name check alone does not catch them.
+    private var includeUnitySystem = false
+
+    private fun isUnitySystemRow(r: MethodRow): Boolean {
+        val c = r.cls.lowercase()
+        val n = r.ns.lowercase()
+        return r.image.lowercase().let { isSystemImage(it) } ||
+            c.contains("unity") || n.contains("unity") ||
+            c.startsWith("system.") || c == "system" || c.contains(".system.") || n.startsWith("system") ||
+            c.startsWith("mono.") || c.contains("mscorlib") || c.contains("netstandard")
+    }
+
     fun suggestions(): List<Suggestion> {
         val all = ArrayList<Suggestion>()
-        forEachMethod { r -> all.addAll(Hints.classify(r)) }
+        forEachMethod { r ->
+            if (includeUnitySystem || !isUnitySystemRow(r)) all.addAll(Hints.classify(r))
+        }
         return Hints.rank(all)
     }
 
