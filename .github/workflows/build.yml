@@ -5,7 +5,7 @@ name: Build Il2Patch APK
 on:
   workflow_dispatch:
 
-# The release job creates a 【entity-GitHub¦canonical_name=GitHub】 Release — it needs write permission.
+# The release job creates a GitHub Release - it needs write permission.
 permissions:
   contents: write
 
@@ -13,106 +13,81 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: MARKER - prove which workflow file ran
-        run: echo "WORKFLOW-VERSION-2026-11-29-MANUAL-ONLY"
-
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-          cache-read-only: false
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
 
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace --parallel --configure-on-demand
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
           name: Il2Patch-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
   release:
-    # Double-lock: even if the trigger above ever changes, this job can ONLY
-    # run from a manual "Run workflow" click — never from a push / PR / commit.
+    # Double-lock: this job can ONLY run from a manual Run workflow click.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - name: MARKER - prove which workflow file ran
-        run: echo "WORKFLOW-VERSION-2026-11-29-MANUAL-ONLY"
-
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-          cache-read-only: false
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
 
       # ONE version, computed once, used for everything:
-      #   tag = v1.0.<run>  |  filename = Il2Patch-v1.0.<run>.apk  |  in-app version = 1.0.<run>
-      # Run number goes up by 1 on EVERY workflow run, so every edit you push
-      # bumps the version a little automatically — no manual build.gradle edit.
-      # The old "3.9" was a hardcoded versionName in build.gradle; this step
-      # overwrites it on every run, so the app can never disagree with the filename again.
-      # The app reads its version from PackageManager (versionName), so About /
-      # "What's new" show this same number automatically.
+      # tag = v1.0.<run> | filename = Il2Patch-v1.0.<run>.apk | in-app version = 1.0.<run>
       - name: Set version from run number
         run: |
-          echo "VER=1.0.${{ 【entity-github¦canonical_name=GitHub】.run_number }}" >> "$GITHUB_ENV"
+          echo "VER=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
           echo "Version for this run: 1.0.${{ github.run_number }} (code ${{ github.run_number }})"
           if [ -f app/build.gradle.kts ]; then
             sed -i -E 's/versionName = "[^"]*"/versionName = "1.0.${{ github.run_number }}"/; s/versionCode = [0-9]+/versionCode = ${{ github.run_number }}/' app/build.gradle.kts
             grep -E "versionName|versionCode" app/build.gradle.kts
           elif [ -f app/build.gradle ]; then
-            sed -i -E "s/versionName '[^']*'/versionName '1.0.${{ github.run_number }}'/; s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/; s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" app/build.gradle
+            sed -i -E "s/versionName '[^']*'/versionName '1.0.${{ github.run_number }}'/; s/versionName \"[\"]*\"/versionName \"1.0.${{ github.run_number }}\"/; s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" app/build.gradle
             grep -E "versionName|versionCode" app/build.gradle
           else
             echo "ERROR: no app/build.gradle or app/build.gradle.kts found" && exit 1
           fi
 
       - name: Build release APK
-        run: gradle assembleRelease --stacktrace --parallel --configure-on-demand
+        run: ./gradlew assembleRelease --stacktrace
 
-      # SAME SIGNATURE EVERY RUN: the old step generated a NEW debug.keystore on
-      # every run (GitHub runners are fresh VMs, ~/.android is empty each time),
-      # so every build had a DIFFERENT signature -> Android refused to update
-      # over the old install and forced uninstall. Now the keystore lives IN
-      # the repo (keystore/release.keystore) and every run signs with THAT one.
-      # ONE-TIME SETUP: generate it once in Termux, commit it, then never
-      # touch it again. First build with it needs ONE last uninstall, every
-      # build after that installs over the previous one.
+      # SAME SIGNATURE EVERY RUN: never generate a keystore in the runner.
+      # Old code made a NEW debug.keystore on every fresh runner, so every
+      # build had a DIFFERENT signature and Android forced uninstall.
+      # Now every run signs with ONE keystore in the repo: keystore/release.keystore.
+      # One-time setup: generate it once in Termux, commit it, never touch it again.
+      # First build with it needs ONE last uninstall, every build after installs over.
       - name: Sign release APK (only if the build left it unsigned)
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | head -n1)
           KS="keystore/release.keystore"
           if [ ! -f "$KS" ]; then
-            echo "WARNING: keystore/release.keystore not in repo yet - generating a throwaway key for this build only. This build will NOT update over the old install. Follow the one-time setup, commit the keystore, then rebuild."
+            echo "WARNING: keystore/release.keystore not in repo yet - generating a throwaway key for this build only. This build will NOT update over the old install. Commit the keystore, then rebuild."
             mkdir -p keystore
             keytool -genkeypair -v -keystore "$KS" \
               -storepass android -keypass android -alias androiddebugkey \
@@ -128,26 +103,19 @@ jobs:
           fi
           "$APKSIGNER" verify app/build/outputs/apk/release/app-release-signed.apk
 
-      # Rename FIRST, so the release contains exactly one file with the version in its name —
-      # no generic app-release.apk alongside it, nothing to confuse with an older build.
       - name: Rename APK to versioned filename
         run: |
           cp app/build/outputs/apk/release/app-release-signed.apk "Il2Patch-v${VER}.apk"
           ls -lh "Il2Patch-v${VER}.apk"
 
-      # NEW RELEASE EVERY RUN: the tag is v1.0.<run number>, and run numbers are
-      # unique, so GitHub can never append to an old release again.
-      # Old behaviour was one fixed tag (latest-build) that every run re-uploaded to,
-      # which is why v1.0.185 … v1.0.192 all piled up under one "Latest Build" release.
-      # make_latest: true keeps the newest one badged "Latest"; the older ones stay
-      # as their own separate releases underneath it.
+      # NEW RELEASE EVERY RUN: tag is v1.0.<run number>, unique per run.
       - name: Create a new release for this run
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VER }}
           name: Il2Patch v${{ env.VER }}
           body: |
-            Auto-built from main — commit ${{ github.sha }} — Run ${{ github.run_number }} — Version ${{ env.VER }}
+            Auto-built from main - commit ${{ github.sha }} - Run ${{ github.run_number }} - Version ${{ env.VER }}
             Install this APK over the previous one. The in-app version (Settings / About) is the same ${{ env.VER }}.
           files: Il2Patch-v${{ env.VER }}.apk
           fail_on_unmatched_files: true
