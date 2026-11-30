@@ -24,16 +24,34 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Build release APK
+      - name: Check Termux keystore exists
+        run: |
+          if [ ! -f keystore/release.keystore ]; then
+            echo "ERROR: keystore/release.keystore NOT FOUND in repo"
+            echo "Commit your Termux-made keystore at keystore/release.keystore first."
+            ls -la keystore || true
+            exit 1
+          fi
+          ls -lh keystore/release.keystore
+
+      - name: Build release APK (unsigned)
         run: gradle assembleRelease --stacktrace
         env:
           VERSION_NAME: 1.0.${{ github.run_number }}
           VERSION_CODE: ${{ github.run_number }}
 
-      - name: Rename APK
+      - name: Sign APK with Termux keystore
         run: |
-          find app -name "*.apk"
-          cp app/build/outputs/apk/release/app-release.apk Il2Patch-v1.0.${{ github.run_number }}.apk
+          UNSIGNED=app/build/outputs/apk/release/app-release-unsigned.apk
+          if [ ! -f "$UNSIGNED" ]; then
+            UNSIGNED=app/build/outputs/apk/release/app-release.apk
+          fi
+          echo "Signing: $UNSIGNED"
+          ls -lh "$UNSIGNED"
+          APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -n 1)
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" sign             --ks keystore/release.keystore             --ks-pass pass:android             --key-pass pass:android             --ks-key-alias androiddebugkey             --out Il2Patch-v1.0.${{ github.run_number }}.apk             "$UNSIGNED"
+          "$APKSIGNER" verify --verbose Il2Patch-v1.0.${{ github.run_number }}.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
