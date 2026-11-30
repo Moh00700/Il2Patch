@@ -378,7 +378,7 @@ class MainActivity : AppCompatActivity() {
     // lavender in dark -> DARK text, dark-purple in light -> WHITE text. Never white-on-lavender.
     private fun primaryText(): Int = if (isNightNow()) 0xFF1E1B2E.toInt() else 0xFFFFFFFF.toInt()
     private fun primaryFill(): Int = if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt()
-    private fun btn(text: String, kind: Int = 0, f: () -> Unit): MaterialButton {
+    private fun btn(text: String, kind: Int = 2, f: () -> Unit): MaterialButton {
         val b = when (kind) {
             1 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF303030.toInt() else 0xFFE8E0FF.toInt()); setTextColor(cOnSurface().toInt()) } // tonal
             2 -> MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { setTextColor(cPrimary().toInt()) } // outline, lavender/dark-purple text — never white
@@ -388,7 +388,8 @@ class MainActivity : AppCompatActivity() {
         b.text = text; b.isAllCaps = false
         b.maxLines = 1; b.ellipsize = android.text.TextUtils.TruncateAt.END // 1 line, always — "Restore original…" wrapped and got its bottom cut off
         b.minimumWidth = 0
-        b.typeface = fontBodyMedium(); b.textSize = 13.5f; b.cornerRadius = dp(28); b.minimumHeight = dp(40)
+        b.typeface = fontBodyMedium(); b.textSize = 13.5f; b.cornerRadius = dp(28); b.minimumHeight = dp(48)
+        b.insetTop = 0; b.insetBottom = 0; b.insetLeft = 0; b.insetRight = 0
         b.setPadding(dp(8), 0, dp(8), 0)
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
@@ -407,9 +408,10 @@ class MainActivity : AppCompatActivity() {
         val b = if (kind == 0) MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // filled = Apply fix
         else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
         b.text = text; b.isAllCaps = false
-        b.typeface = fontBodyMedium(); b.textSize = 14f
-        b.cornerRadius = dp(12); b.minimumHeight = dp(36); b.minimumWidth = 0
-        b.setPadding(dp(8), 0, dp(8), 0)
+        b.typeface = fontBodyMedium(); b.textSize = 12.5f
+        b.cornerRadius = dp(10); b.minimumHeight = dp(32); b.minimumWidth = 0
+        b.setPadding(dp(6), 0, dp(6), 0)
+        b.insetTop = 0; b.insetBottom = 0; b.insetLeft = 0; b.insetRight = 0
         b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
         b.setOnClickListener { v ->
             v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
@@ -446,20 +448,13 @@ class MainActivity : AppCompatActivity() {
         if (selected) { b.background = pillDrawable(primaryFill(), 24); b.setTextColor(primaryText()) }
         else { b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()) }
     }
-    // Category chips are multi-select (all ON by default). Filled lavender for all 20
-    // at once is a wall of purple, so they get their own look: selected = lavender
-    // text + lavender hairline on transparent, unselected = grey text + grey hairline.
-    // Never a filled background, never black text.
+    // CATEGORY chips use EXACTLY the same painter as GROUP / FILTER chips:
+    // selected = filled lavender pill + dark text, unselected = outline + light text.
     private fun paintCatChip(b: MaterialButton, selected: Boolean) {
-        b.backgroundTintList = null
-        if (selected) {
-            b.background = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(24).toFloat(); setStroke(dp(1), cPrimary()) }
-            b.setTextColor(cPrimary().toInt())
-        } else {
-            b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF8A8A9A.toInt())
-        }
+        paintSingleChip(b, selected)
     }
-    // One horizontal swipeable row of separate chips, each sized to its label.
+    // One row, NO scroll, NO clipping: weighted chips fill the card exactly.
+    // 5 type chips: ~60dp each on a 360dp phone — "double" fits. 4 seg chips: ~77dp each.
     private fun singleChipRow(labels: List<String>, buttons: ArrayList<MaterialButton>, initial: Int, onPick: (Int) -> Unit, topMargin: Int = 4): View {
         buttons.clear()
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -467,17 +462,14 @@ class MainActivity : AppCompatActivity() {
             val b = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle)
             b.id = View.generateViewId(); b.text = label; b.isAllCaps = false; b.isCheckable = true
             b.typeface = fontBodyMedium(); styleSegButton(b)
-            b.setPadding(dp(16), 0, dp(16), 0) // breathing room — Find chips use the same padding
+            b.setPadding(dp(4), 0, dp(4), 0)
             b.setOnClickListener { onPick(idx) }
             buttons.add(b)
-            row.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, dp(56)).apply { if (idx > 0) marginStart = dp(8) })
+            row.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (idx > 0) marginStart = dp(6) })
         }
         buttons.forEachIndexed { idx, b -> paintSingleChip(b, idx == initial) }
-        return HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { this.topMargin = dp(topMargin) }
-        }
+        row.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { this.topMargin = dp(topMargin) }
+        return row
     }
     private fun selectSeg(i: Int) {
         curSeg = i
@@ -489,7 +481,8 @@ class MainActivity : AppCompatActivity() {
         typeButtons.forEachIndexed { idx, b -> paintSingleChip(b, idx == i) }
     }
     private fun styleSegButton(b: MaterialButton) {
-        b.cornerRadius = dp(24); b.textSize = 14f; b.isAllCaps = false
+        b.cornerRadius = dp(24); b.textSize = 13f; b.isAllCaps = false
+        b.insetTop = 0; b.insetBottom = 0; b.insetLeft = 0; b.insetRight = 0
         b.minimumWidth = 0; b.minWidth = 0 // MaterialButton's default min-width pushes the last segment (Search) off-screen
         b.setPadding(dp(4), 0, dp(4), 0)
     }
@@ -1348,14 +1341,14 @@ class MainActivity : AppCompatActivity() {
         val continueCard = if (st.patcher == null && !lastUri.isNullOrEmpty()) card(
             title("🕘  Continue with last game?"),
             subtitle("Pick up where you left off:\n$lastName" + if (!lastMetaName.isNullOrEmpty()) "\n$lastMetaName" else "\nMetadata: not saved yet — import it after Continue"),
-            btn("Continue") {
+            btn("Continue", 2) {
                 try { restoreLastMetadata(); loadSource(Uri.parse(lastUri)) } catch (e: Exception) { toast("That file is gone — pick it again") }
             }) else null
         // 1. Auto-backup — pristine copy made the moment the file loaded.
         val backupCard = card(
             title("💾  Backup"),
             subtitle("Auto-backup saved on load. Last 5 kept in app folder /backups/. Restore picks a date — a bad patch never loses your game."),
-            row(btn("Restore") { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
+            row(btn("Restore", 2) { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
         // 3. Patch history — every patch this session, each with its own Undo.
         historyList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val historyCard = card(
@@ -1390,7 +1383,7 @@ class MainActivity : AppCompatActivity() {
         val run = card(
             title("🔍  Analyse"),
             subtitle("Reads every class and method and picks the ones that likely control gems / coins, ads, premium, stats, weapons, movement, enemies, map, saves, shop, daily rewards, settings, vehicles or bars. Names are hints — always test in-game."),
-            row(btn("Analyse") { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
+            row(btn("Analyse", 2) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
             techBtn!!.top(8), dumpSummary.top(8))
         // #2 SCROLL ROW: ONE horizontal swipeable row, all 20 categories, count inside each chip.
         selectedCats.clear(); chipButtons.clear()
@@ -1458,7 +1451,7 @@ class MainActivity : AppCompatActivity() {
         moreBtn = btn("Show more", 2) { sugLimit += 10; renderSuggestions() }
         moreBtn.visibility = View.GONE
         // 9. Patch every ticked suggestion in one go. 6. Recently patched, one tap to reuse.
-        patchSelectedBtn = btn("Patch selected") { patchSelected() }
+        patchSelectedBtn = btn("Patch selected", 2) { patchSelected() }
         recentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val exp = card(
             title("📤  Export"),
@@ -1472,12 +1465,11 @@ class MainActivity : AppCompatActivity() {
             label("🔍  1  SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
             label("✅  2  FIX", cPrimary()), // was green cSuccess() — now lavender like EXPORT
             filterField.asView(),
-            label("GROUP", if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF8A8A9A.toInt()).top(12),
+            label("GROUP", cPrimary()).top(12),
             groupFlow,
-            label("CATEGORY", if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF8A8A9A.toInt()).top(12),
-            subtitle("Swipe → to see all 20 categories. Tap a chip to filter — the number is how many were found in it."),
+            label("CATEGORY", cPrimary()).top(12),
             chipFlow,
-            label("FILTER", if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF8A8A9A.toInt()).top(12),
+            label("FILTER", cPrimary()).top(12),
             row(
                 btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions(); toast("All — ${filteredSuggestions().size} shown") }.also { filterAllBtn = it },
                 btn("Patched", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions(); toast("Patched only — ${filteredSuggestions().size} shown") }.also { filterPatchedBtn = it },
@@ -1567,7 +1559,8 @@ class MainActivity : AppCompatActivity() {
         val key = sugKey(s)
         val check = CheckBox(this).apply {
             isChecked = key in selectedKeys
-            minimumWidth = 0; setPadding(dp(2), 0, dp(2), 0) // strip the default CheckBox padding — it wasted ~16dp
+            minimumWidth = 0; setPadding(0, 0, 0, 0)
+            scaleX = 0.85f; scaleY = 0.85f // smaller tick box = ~8dp saved, still tappable
             setOnCheckedChangeListener { _, c -> if (c) selectedKeys.add(key) else selectedKeys.remove(key); refreshPatchSelectedBtn() }
         }
         val star = compactBtn(if (key in favs) "★" else "☆") {
@@ -1576,12 +1569,17 @@ class MainActivity : AppCompatActivity() {
         }
         val copy = compactBtn("Copy") { copyText("patch", "0x%X  %s.%s  %s".format(s.rva, s.cls, s.method, s.patch())) }
         lateinit var ap: MaterialButton
-        ap = compactBtn("Apply fix", 0) { quickApply(s) { ap.text = "Applied ✓" } }
+        ap = compactBtn("Apply fix", 2) { quickApply(s) { ap.text = "Applied ✓" } }
         val edit = compactBtn("Edit") { applySuggestion(s) }
-        val actions = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(compactRow(check, star, copy, ap, edit), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        // ONE row, NO scroll, NO clipping: weighted row fills the card exactly.
+        // Weights: ☐ 0.7 / ☆ 0.9 / Copy 1.0 / Apply fix 1.5 / Edit 0.9 = 5.0
+        // On a 360dp phone with 16dp card padding: ~328dp inside -> Apply fix ~98dp,
+        // Copy ~65dp, Edit ~59dp — every label fully visible, nothing out of border.
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+            fun addW(v: View, w: Float) = addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, w).apply { if (childCount > 0) marginStart = dp(4) })
+            addW(check, 0.7f); addW(star, 0.9f); addW(copy, 1.0f); addW(ap, 1.5f); addW(edit, 0.9f)
         }
         val patchedMark = if (key in patchedKeys) hintSuccess("✓ Patched this session") else null // 11. patched marker
         return if (patchedMark != null) card(top, name, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
@@ -1886,7 +1884,7 @@ class MainActivity : AppCompatActivity() {
                 subtitle("Easiest patch. The function stops running its old code and just returns your value. Best for getters: GetGems, IsPremium, GetHealth."),
                 hint("① Pick the type the function returns (check Find — it says “returns int / bool / float”).  ② Type the value.  ③ Tap Patch function."),
                 typeRow, valueField.asView(),
-                row(btn("Preview", 2) { previewValue() }, btn("Patch function") { doReturnValue() }).top(12),
+                row(btn("Preview", 2) { previewValue() }, btn("Patch function", 2) { doReturnValue() }).top(12),
                 row(btn("Save preset", 2) { saveCurrentAsPreset() }, btn("Apply preset", 2) { applyPresetDialog() }).top(4),
                 row(btn("Export", 2) { exportPresetDialog() }, btn("Import", 2) { pickText(REQ_IMPORT_PRESET) }).top(4)),
             card(title("📋  Result"), subtitle("Green = patched. If it says “runs past end”, your address is wrong."), returnResult)
@@ -1900,7 +1898,7 @@ class MainActivity : AppCompatActivity() {
                 title("🟠  Write bytes"),
                 subtitle("For when you know exactly what bytes / assembly you want. Advanced — use Value tab if you're unsure."),
                 bytesField.asView(),
-                row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply") { doPatch() }),
+                row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply", 2) { doPatch() }),
                 hint("Bytes are written exactly as typed. Use Value tab if you are unsure.").top(6)),
             card(title("👀  Read bytes"), subtitle("See what's really at the address before you change it."), lenField.asView(), btn("Read at address", 1) { doRead() }.top(8)),
             card(title("📋  Result"), patchResult)
@@ -1916,7 +1914,7 @@ class MainActivity : AppCompatActivity() {
                 hint("Format — one per line, numbers in HEX:\n1A2B3C: mov w0, #1; ret\n1A2B50: 1F 20 03 D5\n1A2B60: 00 00 80 52 => 20 00 80 52\n1A2B70: return long 10000\nfind FD 7B ?? A9 +4: nop\n# comment").apply { typeface = fontMono() },
                 batchField.asView(), dryCheck,
                 hintWarn("⚠️ ALWAYS run with Dry run ON first. If it says 0 errors, turn Dry run OFF and run again to really patch.").top(4),
-                btn("Run list") { runBatch() }.top(8),
+                btn("Run list", 2) { runBatch() }.top(8),
                 row(btn("Load", 2) { pickText(REQ_LOAD_PATCHES) }, btn("Save", 2) { saveText() }),
                 // 7. Profiles — save this whole list under a name, load it back later.
                 row(btn("Save profile", 2) { saveProfile() }, btn("Load profile", 2) { loadProfile() }).top(4),
@@ -1931,7 +1929,7 @@ class MainActivity : AppCompatActivity() {
             card(
                 title("🟣  Find a byte pattern"),
                 subtitle("Find code by its bytes, not its address. Useful when Il2CppDumper addresses are old / the game updated."),
-                patternField.asView(), btn("Search") { doFind() }.top(8),
+                patternField.asView(), btn("Search", 2) { doFind() }.top(8),
                 hint("Tap a match to use it as your target address.").top(6)),
             card(title("🎯  Matches"), searchResult)
         )
