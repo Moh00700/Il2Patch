@@ -1527,9 +1527,9 @@ class MainActivity : AppCompatActivity() {
         // before the user taps Continue. Restoring here made Files Info show the metadata
         // as loaded even though the .so was not loaded yet. Metadata is restored only
         // on Continue tap and in finishLoad(), after a file is actually loaded.
-        val metaSub = if (st.metaName.isEmpty()) "Game metadata file" else st.metaName
+        val metaSub = if (st.metaName.isEmpty()) "Game metadata file — pick the .dat, or pick the APK" else st.metaName
         // Mockup subtitles: short + honest. File name replaces the subtitle once picked.
-        val libSub = if (st.srcName.isEmpty()) "Native code library" else st.srcName
+        val libSub = if (st.srcName.isEmpty()) "Native code library — pick the .so, or pick the APK" else st.srcName
         val libRow = mockupRow("⟨/⟩", "libil2cpp.so", libSub, "Import") { pickFile() }
         // Was "Metadata / Edit" — now the real file name + Import button
         val metaRow = mockupRow("≣", "global-metadata.dat", metaSub, "Import") { pickMeta() }
@@ -1571,9 +1571,11 @@ class MainActivity : AppCompatActivity() {
             historyList.top(4),
             btn("Clear history", 2) { history.clear(); refreshHistory() }.top(4).also { clearHistoryBtn = it })
         refreshHistory()
+        // Explainer: both files can come from a folder OR straight from the APK.
+        val importHint = hint("You can import both files two ways:\n\u2022 From your own folder \u2014 pick the extracted libil2cpp.so and global-metadata.dat\n\u2022 Directly from the APK \u2014 pick the APK in either Import, the app pulls both files out of it").apply { setPadding(dp(16), 0, dp(16), dp(4)) }
         val startViews = mutableListOf<View>()
         if (continueCard != null) startViews.add(continueCard)
-        startViews.addAll(listOf(libRow, metaRow, undoRow, undoAllRow, infoCard, backupCard, historyCard))
+        startViews.addAll(listOf(libRow, metaRow, importHint, undoRow, undoAllRow, infoCard, backupCard, historyCard))
         return page(*startViews.toTypedArray())
     }
 
@@ -2371,11 +2373,24 @@ private fun unityAllowed(): Boolean =
                 val name = queryName(uri); st.dump?.close(); st.dump = null
                 val old = st.metaFile; val f = File(filesDir, "meta_" + System.currentTimeMillis() + ".dat")
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Loading metadata") } }
-                if (old != null && old != f) old.delete()
-                if (!isValidMetadata(f)) { f.delete(); ui { toast("That file is NOT global-metadata.dat — wrong magic, pick the real one") }; return@bg }
-                st.metaFile = f; st.metaName = name
-                prefs.edit().putString("last_meta_path", f.absolutePath).putString("last_meta_name", name).apply()
-                ui { metaText.text = "Metadata: $name (${f.length()} bytes)"; refreshFilesInfo() }; setStatus("Metadata loaded: $name"); log("Metadata loaded: $name")
+                // FIX: picking an APK/XAPK/ZIP here used to fail the magic check, because an
+                // APK is a ZIP (starts with PK), not raw global-metadata.dat (AF 1B B1 FA).
+                // Now: if the picked file is not valid metadata, try extracting
+                // global-metadata.dat from inside it before rejecting it.
+                var metaFile = f; var displayName = name
+                if (!isValidMetadata(f)) {
+                    val extracted = try { extractMetaFromApk(f) } catch (_: Exception) { null }
+                    if (extracted != null && isValidMetadata(extracted)) {
+                        f.delete(); metaFile = extracted; displayName = "global-metadata.dat (from $name)"
+                    } else {
+                        extracted?.delete(); f.delete()
+                        ui { toast("No global-metadata.dat found — pick the real file, or an APK/XAPK containing it") }; return@bg
+                    }
+                }
+                if (old != null && old != metaFile) old.delete()
+                st.metaFile = metaFile; st.metaName = displayName
+                prefs.edit().putString("last_meta_path", metaFile.absolutePath).putString("last_meta_name", displayName).apply()
+                ui { metaText.text = "Metadata: $displayName (${metaFile.length()} bytes)"; refreshFilesInfo() }; setStatus("Metadata loaded: $displayName"); log("Metadata loaded: $displayName")
             }
             REQ_SAVE_SUGG -> {
                 val an = st.dump ?: return; val sg = st.suggestions
