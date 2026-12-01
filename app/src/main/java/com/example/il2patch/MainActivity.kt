@@ -671,7 +671,7 @@ class MainActivity : AppCompatActivity() {
     private fun page(vararg views: View) = ScrollView(this).apply {
         setBackgroundColor(android.graphics.Color.TRANSPARENT) // global gems + cBg() behind
         val col = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(96)) // 96dp bottom: just clears the floating nav (~80dp) + a small gap — was 120dp, left a big empty strip
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(72)) // 72dp bottom: just clears the floating nav (~64dp) + a small gap — was 96dp, left a big empty strip at the bottom of every tab
         }
         views.forEach { col.addView(it) }; addView(col); clipToPadding = false
     }
@@ -1340,8 +1340,6 @@ class MainActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         col.addView(titleRow)
         col.addView(hint("Patch offline single-player games you own.", cOnVariant()).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
-        // Import explainer — at the very top, under the header line, bold so it is read first.
-        col.addView(hint("You can import both files two ways:\n\u2022 From your own folder \u2014 pick the extracted libil2cpp.so and global-metadata.dat\n\u2022 Directly from the APK \u2014 pick the APK in either Import, the app pulls both files out of it").apply { textSize = 14f; gravity = Gravity.CENTER; setPadding(dp(16), dp(10), dp(16), 0); typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(cOnSurface().toInt()) })
         row.addView(col, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         // Demo has NO top-right buttons — Find/Settings live in the bottom nav
         outer.addView(row)
@@ -1573,7 +1571,11 @@ class MainActivity : AppCompatActivity() {
             historyList.top(4),
             btn("Clear history", 2) { history.clear(); refreshHistory() }.top(4).also { clearHistoryBtn = it })
         refreshHistory()
+        // Import explainer — START TAB ONLY (not in the shared header, so it does
+        // NOT show on Find / Patch / Settings). First view on Start, bold, centred.
+        val importHint = hint("You can import both files two ways:\n\u2022 From your own folder \u2014 pick the extracted libil2cpp.so and global-metadata.dat\n\u2022 Directly from the APK \u2014 pick the APK in either Import, the app pulls both files out of it").apply { textSize = 14f; gravity = Gravity.CENTER; setPadding(dp(16), dp(4), dp(16), dp(12)); typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(cOnSurface().toInt()) }
         val startViews = mutableListOf<View>()
+        startViews.add(importHint)
         if (continueCard != null) startViews.add(continueCard)
         startViews.addAll(listOf(libRow, metaRow, undoRow, undoAllRow, infoCard, backupCard, historyCard))
         return page(*startViews.toTypedArray())
@@ -1663,12 +1665,11 @@ class MainActivity : AppCompatActivity() {
             addView(chipRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         }
-        // Search box: the "Search inside the cards below..." paragraph used to sit UNDER
-        // the box (the "fix text"). It is now the box's placeholder (hint) instead, so
-        // the paragraph is gone and the explanation shows inside the box when empty.
-        filterField = Field("Search suggestions...", 1, false, null)
-        filterField.edit.hint = "🔎 Search inside the cards below — Class, Method, RVA, category, return type, e.g. QuestBoard, getGems, 225C6E0, Ads. Leave empty to see everything."
-        filterField.edit.ellipsize = TextUtils.TruncateAt.END
+        // Search box: explanation lives UNDER the box again (helper text). Putting it
+        // INSIDE the box as edit.hint overlapped the floating "Search suggestions..."
+        // label — both texts rendered on top of each other. Reverted.
+        filterField = Field("Search suggestions...", 1, false,
+            "🔎 Search inside the cards below — Class, Method, RVA, category, return type, e.g. QuestBoard, getGems, 225C6E0, Ads. Leave empty to see everything.")
         sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
         moreBtn = btn("Show more", 2) { sugLimit += 10; renderSuggestions() }
@@ -1684,7 +1685,8 @@ class MainActivity : AppCompatActivity() {
         // GROUP / CATEGORY / FILTER rows, then a SHOWING line. Nothing else moved.
         val pg = page(
             label("🔍  1  SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
-            label("✅  2  FIX", cPrimary()), // was green cSuccess() — now lavender like EXPORT
+            // "2 FIX" header removed — it was a stray label with no FIX content under
+            // it. GROUP / CATEGORY / FILTER stay exactly as they were.
             label("GROUP", cPrimary()).top(12),
             groupFlow,
             label("CATEGORY", cPrimary()).top(12),
