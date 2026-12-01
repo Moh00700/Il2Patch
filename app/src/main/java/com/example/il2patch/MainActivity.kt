@@ -191,12 +191,17 @@ class MainActivity : AppCompatActivity() {
     private var showUnityOnly = false // Find: show ONLY the extra suggestions Include Unity/System adds
     private lateinit var unityOnlyBtn: MaterialButton
     private lateinit var reviewUnityBtn: MaterialButton
-    // The analyzer only emits these classes when Include Unity/System is ON (includeAll=true).
-    // Game code never lives in these namespaces, so this is exactly the "extra" set.
+    // Exact Unity/System RVA set from the last Analyse (Il2CppAnalyzer.unitySystemRvas),
+    // persisted in prefs so it survives rotation. PRIMARY check: a name-only check
+    // cannot work — UnityEngine.GameObject has neither "unity" nor "system" in its
+    // class name, so it missed ~246 of the ~255 extras and only found 9 game
+    // classes named *UnityUI (e.g. SpecialOfferPopupUnityUI — game code, not Unity).
+    // The name check is only a fallback for a list analysed before this set existed.
+    private var unityRvas = emptySet<Long>()
     private fun isUnitySystem(s: Suggestion): Boolean {
+        if (s.rva in unityRvas) return true
+        if (unityRvas.isNotEmpty()) return false
         val c = s.cls.lowercase()
-        // Old check missed UnityEngine.CoreModule / System.Private.* / anything with Unity in the middle,
-        // so real Unity/System extras counted as 0. Match anywhere in the class name.
         return c.contains("unity") || c.startsWith("system.") || c == "system" || c.contains(".system.") ||
             c.startsWith("mono.") || c.contains("mscorlib") || c.contains("netstandard") ||
             c.startsWith("mscorlib") || c.startsWith("netstandard")
@@ -1050,6 +1055,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = getSharedPreferences("ui", MODE_PRIVATE)
+        unityRvas = (prefs.getString("unity_rvas", "") ?: "").split(",").mapNotNull { it.toLongOrNull() }.toSet()
         // THEME FIX: ONE source only — prefs "ui" key "night" (int). Do NOT call
         // Il2PatchTheme.applySavedTheme() here: it reads a different prefs file
         // (il2patch_settings / "theme") and overwrites this mode back to system.
@@ -1835,13 +1841,13 @@ class MainActivity : AppCompatActivity() {
         }
         val list = st.suggestions.filter { isUnitySystem(it) }.sortedBy { it.rva }
         if (list.isEmpty()) {
-            // Prove what the +200 actually are instead of claiming Unity/System is off:
-            // top class-name prefixes in the current results.
+            // No Unity/System rows in this list — show top classes so the user
+            // can see what the current list actually contains.
             val tops = st.suggestions.groupBy { it.cls.substringBefore(".").ifEmpty { "(no class)" } }
                 .entries.sortedByDescending { it.value.size }.take(8)
                 .joinToString("\n") { "${it.key} — ${it.value.size}" }
             MaterialAlertDialogBuilder(this).setTitle("Unity/System extras (0)")
-                .setMessage("No suggestion matched Unity/System, so the +200 from Include Unity/System are NOT Unity/System — they are other namespaces / game code the switch also unlocks.\n\nTop classes in current results:\n$tops")
+                .setMessage("No suggestion in the current list came from a Unity/System row. If the count still jumped when you flipped the switch ON, re-Analyse — this list was built with the switch OFF.\n\nTop classes in current results:\n$tops")
                 .setPositiveButton("Close", null).show()
             return
         }
@@ -1849,7 +1855,7 @@ class MainActivity : AppCompatActivity() {
             "0x%X  %s.%s  [%s]".format(it.rva, it.cls, it.method, it.category)
         }
         val dlg = MaterialAlertDialogBuilder(this).setTitle("Unity/System extras (${list.size})")
-            .setMessage("These ONLY appear when Include Unity/System is ON.\nGame code never lives here — keep one only if you are hunting a Unity/System function on purpose.\n\n$text")
+            .setMessage("These ONLY appear when Include Unity/System is ON. Most are real UnityEngine / System methods (e.g. GameObject) — a few are game classes whose name contains Unity (e.g. SpecialOfferPopupUnityUI), which the switch also unlocks. Keep one only if you are hunting that function on purpose.\n\n$text")
             .setPositiveButton("Show only these", null)
             .setNegativeButton("Close", null).show()
         dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
@@ -1960,6 +1966,8 @@ class MainActivity : AppCompatActivity() {
                 // results are discarded before they can ever reach st.suggestions.
                 if (cancelAnalyze) throw AnalyzeCancelled()
                 val sg = dedupByRva(an.suggestions())
+                unityRvas = an.unitySystemRvas
+                prefs.edit().putString("unity_rvas", unityRvas.joinToString(",")).apply()
                 st.dump = an; st.suggestions = sg
                 st.dumpReport = "Done.\n" + an.diag.toString()
                 setStatus("Analysing done: ${an.resolvedMethods} methods")
