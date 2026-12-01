@@ -1,6 +1,9 @@
 # Il2Patch — What's new
 
 ## Latest
+- FIX: Metadata Import rejected an APK — it copied the APK bytes and failed the global-metadata.dat magic check (AF 1B B1 FA vs APK's PK ZIP header). It now tries extracting global-metadata.dat from inside the picked APK / XAPK / ZIP before rejecting it, so picking the APK in either Import works
+- NEW: Start explains both import ways — a line under the two Import rows says both files can come from your own folder (extracted libil2cpp.so + global-metadata.dat) or directly from the APK (pick the APK in either Import, the app pulls both files out of it). The two row subtitles say the same: pick the .so / .dat, or pick the APK
+- FIX: Unity/System extras count was wrong — 1745 → 2000 (+255) but Review showed only 9. The UI guessed Unity/System from the class name, which misses real UnityEngine methods like GameObject (no 'unity' in the name) and only caught 9 game classes named *UnityUI. The analyser now hands the UI the exact Unity/System RVA set, so Review, the toast, and Unity/System only all show the true ~255
 - FIX: Unity/System leak — Include Unity/System in Settings is now a live gate, not just an Analyse-time option. With it OFF, Unity/System suggestions are hidden from the Find list, Unity-only view, Review list, and Add shown to Batch — even if the current list was analysed earlier with it ON. No re-Analyse needed
 - FIX: Unity/System buttons hidden when the switch is OFF — Unity/System only and Review Unity/System list are not shown at all, instead of sitting there tappable and showing Unity data anyway. Flip the switch ON and they come back
 - FIX: Analyser now filters Unity/System by class name too, not just by image name — a Unity or System class living inside the game's own assembly used to slip past the image check and show up with the switch OFF
