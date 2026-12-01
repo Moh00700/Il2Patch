@@ -1731,7 +1731,7 @@ class MainActivity : AppCompatActivity() {
             { g -> selectedGroup = g; selectedCategoryDisplay = firstCatDisplay(); syncSelectedCatsFromDropdowns(); refreshCatChipLabels(); sugLimit = 10; renderSuggestions() },
             { v -> groupDropdownValue = v }, { h -> groupHelperText = h })
         val categoryView = dropdownField("Category", "One category at a time • Favorites is always available.", selectedCategoryDisplay,
-            { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { it.category == c }}" } } // no All — list shows exactly one category,
+            { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { it.category == c }}" } }, // no All — list shows exactly one category,
             { picked ->
                 showFavsOnly = categoryNameOf(picked) == "⭐ Favorites" || categoryNameOf(picked) == "Favorites"
                 selectedCategoryDisplay = picked; syncSelectedCatsFromDropdowns(); sugLimit = 10; renderSuggestions()
