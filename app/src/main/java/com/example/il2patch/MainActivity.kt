@@ -198,14 +198,14 @@ class MainActivity : AppCompatActivity() {
     // classes named *UnityUI (e.g. SpecialOfferPopupUnityUI — game code, not Unity).
     // The name check is only a fallback for a list analysed before this set existed.
     private var unityRvas = emptySet<Long>()
-    private fun isUnitySystem(s: Suggestion): Boolean {
-        if (s.rva in unityRvas) return true
-        if (unityRvas.isNotEmpty()) return false
-        val c = s.cls.lowercase()
-        return c.contains("unity") || c.startsWith("system.") || c == "system" || c.contains(".system.") ||
-            c.startsWith("mono.") || c.contains("mscorlib") || c.contains("netstandard") ||
-            c.startsWith("mscorlib") || c.startsWith("netstandard")
-    }
+    // Useless = kind noop with a NON-void return. A void noop (e.g. Ads LoadInterstitial)
+    // is NOT useless — patching it to ret disables the ad, which IS the point.
+    // Void noop cards belong in the regular list, never in Show useless.
+    private fun isUseless(s: Suggestion): Boolean = s.kind == "noop" && s.ret != "void"
+    // Unity/System = exact RVA set from the last Analyse ONLY. No name fallback:
+    // it wrongly hid game classes named *UnityUI (game code, not Unity) from the
+    // regular list, and let real Unity rows leak into it.
+    private fun isUnitySystem(s: Suggestion): Boolean = s.rva in unityRvas
     private lateinit var historyList: LinearLayout // Start: patch history rows
     private lateinit var clearHistoryBtn: MaterialButton // Start: hidden when history is empty
     private lateinit var recentList: LinearLayout // Find: recently patched rows
@@ -500,7 +500,7 @@ class MainActivity : AppCompatActivity() {
         s.cls.contains("Btn", ignoreCase = true) || s.cls.contains("View", ignoreCase = true)
     private val selectedCats = mutableSetOf<String>()
     // Dropdown state (Find) — identical to the live Find Dropdowns demo.
-    private var selectedCategoryDisplay = "All categories" // "All categories" | "⭐ Favorites" | "<Cat> • N"
+    private var selectedCategoryDisplay = "Resources" // single category only: "⭐ Favorites" | "<Cat> • N" — never All
     private lateinit var groupDropdownValue: TextView
     private lateinit var categoryDropdownValue: TextView
     private lateinit var filterDropdownValue: TextView
@@ -517,12 +517,15 @@ class MainActivity : AppCompatActivity() {
     private fun groupCats(): List<String> = if (selectedGroup == "All") cats else chipGroups[selectedGroup] ?: cats
     private fun categoryNameOf(display: String): String = display.substringBefore(" • ").trim()
     // Sync selectedCats from Group + Category dropdowns, so filteredSuggestions() needs no change.
+    // SINGLE category only: selectedCats holds exactly one category (or none for Favorites).
+    // Group only chooses which categories the dropdown offers — it never adds cats itself.
+    private fun firstCatDisplay(): String {
+        val c = groupCats().firstOrNull() ?: return "Resources"
+        return "$c • ${st.suggestions.count { it.category == c }}"
+    }
     private fun syncSelectedCatsFromDropdowns() {
-        when {
-            showFavsOnly -> selectedCats.clear() // favorites ignore categories (filteredSuggestions handles it)
-            categoryNameOf(selectedCategoryDisplay) == "All categories" -> { selectedCats.clear(); selectedCats.addAll(groupCats()) }
-            else -> { selectedCats.clear(); selectedCats.add(categoryNameOf(selectedCategoryDisplay)) }
-        }
+        if (showFavsOnly) { selectedCats.clear(); return } // favorites ignore categories
+        selectedCats.clear(); selectedCats.add(categoryNameOf(selectedCategoryDisplay))
     }
     private lateinit var unitySwitchState: TextView
     private fun refreshSwitchPills() {
@@ -544,7 +547,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDropdownDialog(titleText: String, items: List<String>, current: String, onPick: (String) -> Unit) {
         val dlg = android.app.Dialog(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
-        col.background = GradientDrawable().apply { setColor(cCardBg2()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), cBorder()) }
+        col.background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), cBorder()) } // same black as Scan card, not gray
         val titleV = TextView(this).apply { text = titleText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(16), dp(4), dp(16), dp(8)) }
         col.addView(titleV)
         val scroll = android.widget.ScrollView(this)
@@ -1725,10 +1728,10 @@ class MainActivity : AppCompatActivity() {
         val groupNames = listOf("All") + chipGroups.keys.toList()
         val groupView = dropdownField("Group", "All groups — includes Unlocks & Timers.", selectedGroup,
             { groupNames },
-            { g -> selectedGroup = g; selectedCategoryDisplay = "All categories"; syncSelectedCatsFromDropdowns(); refreshCatChipLabels(); sugLimit = 10; renderSuggestions() },
+            { g -> selectedGroup = g; selectedCategoryDisplay = firstCatDisplay(); syncSelectedCatsFromDropdowns(); refreshCatChipLabels(); sugLimit = 10; renderSuggestions() },
             { v -> groupDropdownValue = v }, { h -> groupHelperText = h })
-        val categoryView = dropdownField("Category", "20 categories in this group • Favorites is always available.", selectedCategoryDisplay,
-            { listOf("All categories", "⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { it.category == c }}" } },
+        val categoryView = dropdownField("Category", "One category at a time • Favorites is always available.", selectedCategoryDisplay,
+            { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { it.category == c }}" } } // no All — list shows exactly one category,
             { picked ->
                 showFavsOnly = categoryNameOf(picked) == "⭐ Favorites" || categoryNameOf(picked) == "Favorites"
                 selectedCategoryDisplay = picked; syncSelectedCatsFromDropdowns(); sugLimit = 10; renderSuggestions()
@@ -1745,7 +1748,7 @@ class MainActivity : AppCompatActivity() {
         val switchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val uselessPill = switchPill(1001, "Show useless", showNoop) { on ->
             showNoop = on; if (showNoop) showUnityOnly = false; sugLimit = 10; refreshSwitchPills(); renderSuggestions()
-            val n = st.suggestions.count { it.kind == "noop" }
+            val n = st.suggestions.count { isUseless(it) }
             toast(if (showNoop) "Useless only — $n useless suggestion(s)" else "Showing all suggestions again")
         }
         val unityPill = switchPill(1002, "Unity/System only", showUnityOnly) { on ->
@@ -1769,7 +1772,6 @@ class MainActivity : AppCompatActivity() {
             else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
         }
         val filtersCard = card(groupView, categoryView, filterView, switchRow.top(8), historyPill)
-        filtersCard.setCardBackgroundColor(cCardBg2()) // demo card is LIGHTER than the page — #242424 made it look black
         showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
         // Search box: explanation lives UNDER the box again (helper text). Putting it
         // INSIDE the box as edit.hint overlapped the floating "Search suggestions..."
@@ -1904,10 +1906,11 @@ class MainActivity : AppCompatActivity() {
         if (!::categoryDropdownValue.isInitialized) return
         val counts = HashMap<String, Int>()
         for (s in st.suggestions) counts[s.category] = (counts[s.category] ?: 0) + 1
-        // Keep the current selection if it is still valid, else fall back to All categories.
+        // Keep the current selection if it is still valid (rewritten with its count), else fall back to the group's first category.
         val cur = categoryNameOf(selectedCategoryDisplay)
-        val stillValid = cur == "All categories" || cur == "⭐ Favorites" || cur == "Favorites" || cur in groupCats()
-        if (!stillValid) { selectedCategoryDisplay = "All categories"; syncSelectedCatsFromDropdowns() }
+        val stillValid = cur == "⭐ Favorites" || cur == "Favorites" || cur in groupCats()
+        if (!stillValid) { selectedCategoryDisplay = firstCatDisplay(); syncSelectedCatsFromDropdowns() }
+        else if (cur in groupCats()) selectedCategoryDisplay = "$cur • ${st.suggestions.count { it.category == cur }}" // closed pill shows the count, like "Unlocks • 14"
         if (categoryDropdownValue.text.toString() != selectedCategoryDisplay) categoryDropdownValue.text = selectedCategoryDisplay
         if (::groupDropdownValue.isInitialized && groupDropdownValue.text.toString() != selectedGroup) groupDropdownValue.text = selectedGroup
         if (::filterDropdownValue.isInitialized) {
@@ -2090,11 +2093,10 @@ private fun unityAllowed(): Boolean =
         // filter everything out — chips default to all-checked, so empty means "all".
         val activeCats = if (selectedCats.isEmpty()) cats.toSet() else selectedCats
         return st.suggestions.filter {
-            (if (showNoop) it.kind == "noop" else it.kind != "noop") &&
+            (if (showNoop) isUseless(it) else !isUseless(it)) &&
                 (ignoreCats || (if (cat == null) it.category in activeCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
-                (unityAllowed() || !isUnitySystem(it)) &&
-                (!showUnityOnly || isUnitySystem(it)) &&
+                (if (showUnityOnly) isUnitySystem(it) else !isUnitySystem(it)) && // exclusive: regular = game only, Unity switch = Unity only, never both
                 (q.isEmpty() || run {
                     val rvaHex = "%X".format(it.rva).lowercase()
                     val qNo0x = q.removePrefix("0x")
