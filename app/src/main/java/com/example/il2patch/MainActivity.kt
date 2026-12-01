@@ -499,6 +499,81 @@ class MainActivity : AppCompatActivity() {
     private fun isUiClass(s: Suggestion): Boolean =
         s.cls.contains("Btn", ignoreCase = true) || s.cls.contains("View", ignoreCase = true)
     private val selectedCats = mutableSetOf<String>()
+    // Dropdown state (Find) — identical to the live Find Dropdowns demo.
+    private var selectedCategoryDisplay = "All categories" // "All categories" | "⭐ Favorites" | "<Cat> • N"
+    private lateinit var groupDropdownValue: TextView
+    private lateinit var categoryDropdownValue: TextView
+    private lateinit var filterDropdownValue: TextView
+    private lateinit var groupHelperText: TextView
+    private lateinit var categoryHelperText: TextView
+    private lateinit var showingText: TextView
+    // Switch pills (demo): Show useless / Unity/System only are switches, not buttons.
+    private lateinit var uselessSwitch: com.google.android.material.switchmaterial.SwitchMaterial
+    private lateinit var unitySwitch: com.google.android.material.switchmaterial.SwitchMaterial
+    private lateinit var uselessSwitchPill: LinearLayout
+    private lateinit var unitySwitchPill: LinearLayout
+    private lateinit var uselessSwitchState: TextView
+    private lateinit var unitySwitchState: TextView
+    private fun refreshSwitchPills() {
+        if (!::uselessSwitch.isInitialized) return
+        uselessSwitch.isChecked = showNoop; unitySwitch.isChecked = showUnityOnly
+        uselessSwitchState.text = if (showNoop) "On" else "Off"
+        unitySwitchState.text = if (showUnityOnly) "On" else "Off"
+        uselessSwitchPill.background = if (showNoop) pillDrawable(cPrimary(), 28) else outlineDrawable(28)
+        unitySwitchPill.background = if (showUnityOnly) pillDrawable(cPrimary(), 28) else outlineDrawable(28)
+        val onCol = 0xFF1E1B2E.toInt(); val offCol = cOnSurface()
+        uselessSwitchPill.findViewById<TextView>(1001)?.setTextColor(if (showNoop) onCol else offCol)
+        unitySwitchPill.findViewById<TextView>(1002)?.setTextColor(if (showUnityOnly) onCol else offCol)
+        uselessSwitchState.setTextColor(if (showNoop) onCol else cOnVariant())
+        unitySwitchState.setTextColor(if (showUnityOnly) onCol else cOnVariant())
+    }
+    // One dropdown, EXACTLY like the demo: lavender caps label above, dark pill field
+    // (#3D3D3D, 56dp, bold white text, lavender chevron), grey helper line below.
+    // Tapping opens a PopupMenu (a real dropdown list) — no AutoComplete filtering bug.
+    private fun dropdownField(labelText: String, helperText: String, initial: String, getItems: () -> List<String>, onPick: (String) -> Unit, onValue: (TextView) -> Unit, onHelper: ((TextView) -> Unit)? = null): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val lab = TextView(this).apply { text = labelText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
+        col.addView(lab)
+        val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
+        pill.background = GradientDrawable().apply { setColor(cSurfaceVariant()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), cBorder()) }
+        pill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56))
+        val value = TextView(this).apply { text = initial; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+        val chev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
+        pill.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); pill.addView(chev)
+        pill.setOnClickListener {
+            val menu = android.widget.PopupMenu(this, pill)
+            getItems().forEachIndexed { i, item -> menu.menu.add(0, i, i, item) }
+            menu.setOnMenuItemClickListener { mi -> value.text = mi.title.toString(); onPick(mi.title.toString()); true }
+            menu.show()
+        }
+        col.addView(pill)
+        val helper = TextView(this).apply { text = helperText; textSize = 12f; typeface = fontBody(); setTextColor(cOnVariant()); setPadding(0, dp(4), 0, dp(4)) }
+        col.addView(helper)
+        onValue(value); onHelper?.invoke(helper)
+        return col
+    }
+    // Demo switch pill: pill background + Switch + label + On/Off. ON = filled lavender + dark text.
+    private fun switchPill(viewId: Int, labelText: String, initialOn: Boolean, onToggle: (Boolean) -> Unit): LinearLayout {
+        val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        pill.background = if (initialOn) pillDrawable(cPrimary(), 28) else outlineDrawable(28)
+        val sw = com.google.android.material.switchmaterial.SwitchMaterial(this).apply { isChecked = initialOn; isClickable = false }
+        val lab = TextView(this).apply { id = viewId; text = labelText; textSize = 13f; typeface = fontBodyMedium(); setTextColor(if (initialOn) 0xFF1E1B2E.toInt() else cOnSurface()) }
+        val state = TextView(this).apply { text = if (initialOn) "On" else "Off"; textSize = 13f; typeface = fontBodyMedium(); setTextColor(if (initialOn) 0xFF1E1B2E.toInt() else cOnVariant()); setPadding(dp(6), 0, 0, 0) }
+        pill.addView(sw); pill.addView(lab, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(4) }); pill.addView(state)
+        pill.setOnClickListener { onToggle(!sw.isChecked) }
+        if (viewId == 1001) { uselessSwitch = sw; uselessSwitchPill = pill; uselessSwitchState = state } else { unitySwitch = sw; unitySwitchPill = pill; unitySwitchState = state }
+        return pill
+    }
+    // Demo "Showing N of M" line: bold, N in lavender.
+    private fun updateShowingLine(shown: Int, total: Int) {
+        if (!::showingText.isInitialized) return
+        val full = "Showing $shown of $total"
+        val span = android.text.SpannableString(full)
+        val start = "Showing ".length; val end = start + shown.toString().length
+        span.setSpan(android.text.style.ForegroundColorSpan(cPrimary()), start, end, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        span.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, full.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        showingText.text = span
+    }
     private val chipButtons = mutableListOf<MaterialButton>()
     private fun card(vararg children: View): MaterialCardView {
         val c = MaterialCardView(this, null, MR.attr.materialCardViewFilledStyle)
@@ -1606,65 +1681,56 @@ class MainActivity : AppCompatActivity() {
             subtitle("Reads every class and method and picks the ones that likely control gems / coins, ads, premium, stats, weapons, movement, enemies, map, saves, shop, daily rewards, settings, vehicles or bars. Names are hints — always test in-game."),
             row(btn("Analyse", 2) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
             techBtn!!.top(8), dumpSummary.top(8))
-        // #2 SCROLL ROW: ONE horizontal swipeable row, all 20 categories, count inside each chip.
-        selectedCats.clear(); chipButtons.clear()
-        val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        // 5. Favorites chip — first in the row, shows only starred functions.
-        favChip = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
-            id = View.generateViewId(); isAllCaps = false; isCheckable = true; isChecked = showFavsOnly
-            typeface = fontBodyMedium(); styleSegButton(this)
-            text = "⭐ Favorites"
-            setOnClickListener { showFavsOnly = isChecked; paintCatChip(this, isChecked); sugLimit = 10; renderSuggestions() }
-        }
-        paintCatChip(favChip, showFavsOnly)
-        chipRow.addView(favChip, LinearLayout.LayoutParams(WRAP_CONTENT, dp(56)))
-        cats.forEachIndexed { idx, c ->
-            val b = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle)
-            b.id = View.generateViewId(); b.isAllCaps = false; b.isCheckable = true; b.isChecked = true
-            b.typeface = fontBodyMedium(); styleSegButton(b) // 48dp tall, 24dp corners, 13sp — same as Patch segments
-            b.text = "$c • 0" // count updates in renderSuggestions() after Analyze
-            fun paintChip() { paintCatChip(b, b.isChecked) }
-            b.setOnClickListener {
-                if (b.isChecked) selectedCats.add(c) else selectedCats.remove(c)
-                paintChip()
-                sugLimit = 10; renderSuggestions()
-            }
-            selectedCats.add(c)
-            paintChip()
-            chipButtons.add(b)
-            b.setPadding(dp(16), 0, dp(16), 0) // same breathing room as Patch chips
-            chipRow.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, dp(56)).apply { if (idx > 0) marginStart = dp(8) })
-        }
-        // Group row: All + 4 groups. Tapping a group shows ONLY its category chips below.
-        val groupRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // GROUP / CATEGORY / FILTER are DROPDOWNS in ONE card, identical to the live demo.
+        selectedCats.clear(); syncSelectedCatsFromDropdowns()
         val groupNames = listOf("All") + chipGroups.keys.toList()
-        fun refreshGroupVisibility() {
-            chipButtons.forEachIndexed { idx, b ->
-                val cat = cats.getOrNull(idx) ?: return@forEachIndexed
-                b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
-            }
-            groupButtons.forEach { paintSingleChip(it, it.text.toString() == selectedGroup) } // filled lavender + dark text when selected, outline + light text when not
+        val groupView = dropdownField("Group", "All groups — includes Unlocks & Timers.", selectedGroup,
+            { groupNames },
+            { g -> selectedGroup = g; selectedCategoryDisplay = "All categories"; syncSelectedCatsFromDropdowns(); refreshCatChipLabels(); sugLimit = 10; renderSuggestions() },
+            { v -> groupDropdownValue = v }, { h -> groupHelperText = h })
+        val categoryView = dropdownField("Category", "20 categories in this group • Favorites is always available.", selectedCategoryDisplay,
+            { listOf("All categories", "⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { it.category == c }}" } },
+            { picked ->
+                showFavsOnly = categoryNameOf(picked) == "⭐ Favorites" || categoryNameOf(picked) == "Favorites"
+                selectedCategoryDisplay = picked; syncSelectedCatsFromDropdowns(); sugLimit = 10; renderSuggestions()
+            },
+            { v -> categoryDropdownValue = v }, { h -> categoryHelperText = h })
+        val filterView = dropdownField("Filter", "", listOf("All", "Patched", "New")[findFilterMode.coerceIn(0, 2)] + " (${st.suggestions.size})",
+            { val total = st.suggestions.size; val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }; listOf("All ($total)", "Patched ($p)", "New (${total - p})") },
+            { picked ->
+                findFilterMode = when { picked.startsWith("Patched") -> 1; picked.startsWith("New") -> 2; else -> 0 }
+                sugLimit = 10; renderSuggestions()
+            },
+            { v -> filterDropdownValue = v })
+        // Switch pills row (demo): Show useless | Unity/System only, side by side.
+        val switchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val uselessPill = switchPill(1001, "Show useless", showNoop) { on ->
+            showNoop = on; if (showNoop) showUnityOnly = false; sugLimit = 10; refreshSwitchPills(); renderSuggestions()
+            val n = st.suggestions.count { it.kind == "noop" }
+            toast(if (showNoop) "Useless only — $n useless suggestion(s)" else "Showing all suggestions again")
         }
-        groupNames.forEachIndexed { gi, g ->
-            val gb = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
-                isAllCaps = false; isCheckable = true; isChecked = g == selectedGroup
-                typeface = fontBodyMedium(); styleSegButton(this); text = g
-                if (g == "All") { setPadding(dp(32), 0, dp(32), 0); minimumWidth = dp(72) } // ONLY All wider - it looked compact
-                setOnClickListener { selectedGroup = g; isChecked = true; sugLimit = 10; refreshGroupVisibility(); renderSuggestions() }
-            }
-            paintSingleChip(gb, g == selectedGroup); groupButtons.add(gb)
-            groupRow.addView(gb, LinearLayout.LayoutParams(WRAP_CONTENT, dp(56)).apply { if (gi > 0) marginStart = dp(8) })
+        val unityPill = switchPill(1002, "Unity/System only", showUnityOnly) { on ->
+            if (on && !unityAllowed()) { showUnityOnly = false; toast("Include Unity/System is OFF — turn it ON in Settings, then Analyse again"); renderSuggestions(); return@switchPill }
+            showUnityOnly = on; if (showUnityOnly) showNoop = false; sugLimit = 10; refreshSwitchPills(); renderSuggestions()
+            val n = st.suggestions.count { isUnitySystem(it) }
+            toast(if (showUnityOnly) "Unity/System only — $n extra suggestion(s)" else "Showing all suggestions again")
         }
-        val groupFlow = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(groupRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        switchRow.addView(uselessPill, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        switchRow.addView(unityPill, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        // Search history as a pill dropdown (demo: "🕘 Search history ⌄").
+        val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
+        historyPill.background = GradientDrawable().apply { setColor(cSurfaceVariant()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), cBorder()) }
+        historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(8) }
+        val historyLabel = TextView(this).apply { text = "🕘  Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+        val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
+        historyPill.addView(historyLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); historyPill.addView(historyChev)
+        historyPill.setOnClickListener {
+            val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
+            if (h.isEmpty()) toast("No searches yet")
+            else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
         }
-        val chipFlow = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chipRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        }
+        val filtersCard = card(groupView, categoryView, filterView, switchRow.top(8), historyPill)
+        showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
         // Search box: explanation lives UNDER the box again (helper text). Putting it
         // INSIDE the box as edit.hint overlapped the floating "Search suggestions..."
         // label — both texts rendered on top of each other. Reverted.
@@ -1687,35 +1753,11 @@ class MainActivity : AppCompatActivity() {
             label("🔍  1  SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
             // "2 FIX" header removed — it was a stray label with no FIX content under
             // it. GROUP / CATEGORY / FILTER stay exactly as they were.
-            label("GROUP", cPrimary()).top(12),
-            groupFlow,
-            label("CATEGORY", cPrimary()).top(12),
-            chipFlow,
-            label("FILTER", cPrimary()).top(12),
-            row(
-                btn("All", 2) { findFilterMode = 0; sugLimit = 10; renderSuggestions(); toast("All — ${filteredSuggestions().size} shown") }.also { filterAllBtn = it },
-                btn("Patched", 2) { findFilterMode = 1; sugLimit = 10; renderSuggestions(); toast("Patched only — ${filteredSuggestions().size} shown") }.also { filterPatchedBtn = it },
-                btn("New", 2) { findFilterMode = 2; sugLimit = 10; renderSuggestions(); toast("New only — ${filteredSuggestions().size} shown") }.also { filterNewBtn = it }
-            ),
-            btn("Show useless", 2) {
-                showNoop = !showNoop; if (showNoop) showUnityOnly = false; sugLimit = 10; renderSuggestions()
-                val n = st.suggestions.count { it.kind == "noop" }
-                toast(if (showNoop) "Useless only — $n useless suggestion(s)" else "Showing all suggestions again")
-            }.also { uselessBtn = it }.top(4),
-            btn("Unity/System only", 2) {
-                if (!unityAllowed()) { showUnityOnly = false; toast("Include Unity/System is OFF — turn it ON in Settings, then Analyse again"); renderSuggestions(); return@btn }
-                showUnityOnly = !showUnityOnly; if (showUnityOnly) showNoop = false; sugLimit = 10; renderSuggestions()
-                val n = st.suggestions.count { isUnitySystem(it) }
-                toast(if (showUnityOnly) "Unity/System only — $n extra suggestion(s)" else "Showing all suggestions again")
-            }.also { unityOnlyBtn = it }.top(4),
+            filtersCard,
             btn("Review Unity/System list", 2) { showUnitySystemList() }.also { reviewUnityBtn = it }.top(4),
-            btn("🔎 Search history", 2) {
-                val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
-                if (h.isEmpty()) toast("No searches yet")
-                else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
-            }.top(4),
             label("🔎  SEARCH SUGGESTIONS", cPrimary()).top(8),
             filterField.asView(),
+            showingText,
             emptyText, sugList.top(0), moreBtn.top(4),
             patchSelectedBtn.top(4),
             btn("Patch all in a category", 2) { patchAllInCategory() }.top(4).also { patchAllBtn = it },
@@ -1818,24 +1860,25 @@ class MainActivity : AppCompatActivity() {
     }
     private fun refreshGroupVisibilityPublic() { /* groups are painted in findPage; kept for clarity */ }
     private fun refreshCatChipLabels() {
-        // Count inside each chip: total suggestions found in that category (0 before Analyze)
-        // ONE pass over the list — old code ran st.suggestions.count{} once per category
-        // (20 full scans) on every single render, including every keystroke in Search.
+        // Demo: dropdown values + helper lines update on every render.
+        if (!::categoryDropdownValue.isInitialized) return
         val counts = HashMap<String, Int>()
         for (s in st.suggestions) counts[s.category] = (counts[s.category] ?: 0) + 1
-        chipButtons.forEachIndexed { idx, b ->
-            paintCatChip(b, b.isChecked)
-            if (idx < cats.size) {
-                b.text = "${cats[idx]} • ${counts[cats[idx]] ?: 0}"
-                b.alpha = if ((counts[cats[idx]] ?: 0) == 0) 0.45f else 1f // 0 results = dimmed, not gone — user sees Analyze ran
-            }
+        // Keep the current selection if it is still valid, else fall back to All categories.
+        val cur = categoryNameOf(selectedCategoryDisplay)
+        val stillValid = cur == "All categories" || cur == "⭐ Favorites" || cur == "Favorites" || cur in groupCats()
+        if (!stillValid) { selectedCategoryDisplay = "All categories"; syncSelectedCatsFromDropdowns() }
+        if (categoryDropdownValue.text.toString() != selectedCategoryDisplay) categoryDropdownValue.text = selectedCategoryDisplay
+        if (::groupDropdownValue.isInitialized && groupDropdownValue.text.toString() != selectedGroup) groupDropdownValue.text = selectedGroup
+        if (::filterDropdownValue.isInitialized) {
+            val total = st.suggestions.size
+            val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }
+            val fName = when (findFilterMode) { 1 -> "Patched ($p)"; 2 -> "New (${total - p})"; else -> "All ($total)" }
+            if (filterDropdownValue.text.toString() != fName) filterDropdownValue.text = fName
         }
-        // Group visibility: only the selected group's chips show
-        chipButtons.forEachIndexed { idx, b ->
-            val cat = cats.getOrNull(idx) ?: return@forEachIndexed
-            b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
-        }
-        groupButtons.forEach { paintSingleChip(it, it.text.toString() == selectedGroup) }
+        if (::groupHelperText.isInitialized) groupHelperText.text = if (selectedGroup == "All") "All groups — includes Unlocks & Timers." else "Group: $selectedGroup — ${groupCats().size} categories."
+        if (::categoryHelperText.isInitialized) categoryHelperText.text = "${groupCats().size} categories in this group • Favorites is always available."
+        refreshSwitchPills()
     }
     private fun refreshPatchSelectedBtn() {
         if (!::patchSelectedBtn.isInitialized) return
@@ -1873,38 +1916,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private fun paintFilterButtons() {
-        if (!::filterAllBtn.isInitialized) return
-        paintSingleChip(filterAllBtn, findFilterMode == 0)
-        paintSingleChip(filterPatchedBtn, findFilterMode == 1)
-        paintSingleChip(filterNewBtn, findFilterMode == 2)
-        val n = st.suggestions.count { it.kind == "noop" }
-        uselessBtn.text = if (showNoop) "Hide useless filter" else "Show useless" + if (n > 0) " ($n)" else ""
-        paintSingleChip(uselessBtn, showNoop)
+        // All / Patched / New is a dropdown now; Show useless / Unity are switch pills.
+        refreshSwitchPills()
         if (!unityAllowed()) showUnityOnly = false
-        val unityVis = if (unityAllowed()) View.VISIBLE else View.GONE
-        if (::unityOnlyBtn.isInitialized) unityOnlyBtn.visibility = unityVis
-        if (::reviewUnityBtn.isInitialized) reviewUnityBtn.visibility = unityVis
-        if (::unityOnlyBtn.isInitialized) {
-            val u = st.suggestions.count { isUnitySystem(it) }
-            unityOnlyBtn.text = if (showUnityOnly) "Hide Unity/System filter" else "Unity/System only" + if (u > 0) " ($u)" else ""
-            paintSingleChip(unityOnlyBtn, showUnityOnly)
-        }
+        if (::reviewUnityBtn.isInitialized) reviewUnityBtn.visibility = if (unityAllowed()) View.VISIBLE else View.GONE
+        if (::unitySwitchPill.isInitialized) unitySwitchPill.visibility = if (unityAllowed()) View.VISIBLE else View.GONE
     }
     private fun renderSuggestions() {
         if (!::sugList.isInitialized) return
         paintFilterButtons()
-        // Search now only filters the suggestion CARDS below — GROUP / CATEGORY
-        // chips always follow the selected group, never hide while typing.
-        groupButtons.forEach { it.visibility = View.VISIBLE }
-        chipButtons.forEachIndexed { idx, b ->
-            val cat = cats.getOrNull(idx) ?: return@forEachIndexed
-            b.visibility = if (selectedGroup == "All" || chipGroups[selectedGroup]?.contains(cat) == true) View.VISIBLE else View.GONE
-        }
-        if (::favChip.isInitialized) favChip.visibility = View.VISIBLE
+        // Dropdowns stay as picked — nothing to show/hide per render.
         refreshCatChipLabels()
         sugList.removeAllViews()
         val favs = favKeys() // parsed ONCE per render, shared by filter + all cards
         val list = filteredSuggestions(favs = favs)
+        updateShowingLine(list.take(sugLimit).size, list.size)
         if (list.isEmpty()) {
             emptyText.text = when {
                 st.dump == null -> "Run Analyse to see suggestions."
