@@ -513,6 +513,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var uselessSwitchPill: LinearLayout
     private lateinit var unitySwitchPill: LinearLayout
     private lateinit var uselessSwitchState: TextView
+    // Cats visible for the current group: All -> all 20, otherwise that group's cats.
+    private fun groupCats(): List<String> = if (selectedGroup == "All") cats else chipGroups[selectedGroup] ?: cats
+    private fun categoryNameOf(display: String): String = display.substringBefore(" • ").trim()
+    // Sync selectedCats from Group + Category dropdowns, so filteredSuggestions() needs no change.
+    private fun syncSelectedCatsFromDropdowns() {
+        when {
+            showFavsOnly -> selectedCats.clear() // favorites ignore categories (filteredSuggestions handles it)
+            categoryNameOf(selectedCategoryDisplay) == "All categories" -> { selectedCats.clear(); selectedCats.addAll(groupCats()) }
+            else -> { selectedCats.clear(); selectedCats.add(categoryNameOf(selectedCategoryDisplay)) }
+        }
+    }
     private lateinit var unitySwitchState: TextView
     private fun refreshSwitchPills() {
         if (!::uselessSwitch.isInitialized) return
