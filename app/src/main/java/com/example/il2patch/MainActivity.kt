@@ -1340,6 +1340,8 @@ class MainActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         col.addView(titleRow)
         col.addView(hint("Patch offline single-player games you own.", cOnVariant()).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
+        // Import explainer — at the very top, under the header line, bold so it is read first.
+        col.addView(hint("You can import both files two ways:\n\u2022 From your own folder \u2014 pick the extracted libil2cpp.so and global-metadata.dat\n\u2022 Directly from the APK \u2014 pick the APK in either Import, the app pulls both files out of it").apply { textSize = 14f; gravity = Gravity.CENTER; setPadding(dp(16), dp(10), dp(16), 0); typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(cOnSurface().toInt()) })
         row.addView(col, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         // Demo has NO top-right buttons — Find/Settings live in the bottom nav
         outer.addView(row)
@@ -1527,9 +1529,9 @@ class MainActivity : AppCompatActivity() {
         // before the user taps Continue. Restoring here made Files Info show the metadata
         // as loaded even though the .so was not loaded yet. Metadata is restored only
         // on Continue tap and in finishLoad(), after a file is actually loaded.
-        val metaSub = if (st.metaName.isEmpty()) "Game metadata file — pick the .dat, or pick the APK" else st.metaName
+        val metaSub = if (st.metaName.isEmpty()) "Game metadata file" else st.metaName
         // Mockup subtitles: short + honest. File name replaces the subtitle once picked.
-        val libSub = if (st.srcName.isEmpty()) "Native code library — pick the .so, or pick the APK" else st.srcName
+        val libSub = if (st.srcName.isEmpty()) "Native code library" else st.srcName
         val libRow = mockupRow("⟨/⟩", "libil2cpp.so", libSub, "Import") { pickFile() }
         // Was "Metadata / Edit" — now the real file name + Import button
         val metaRow = mockupRow("≣", "global-metadata.dat", metaSub, "Import") { pickMeta() }
@@ -1571,11 +1573,9 @@ class MainActivity : AppCompatActivity() {
             historyList.top(4),
             btn("Clear history", 2) { history.clear(); refreshHistory() }.top(4).also { clearHistoryBtn = it })
         refreshHistory()
-        // Explainer: both files can come from a folder OR straight from the APK.
-        val importHint = hint("You can import both files two ways:\n\u2022 From your own folder \u2014 pick the extracted libil2cpp.so and global-metadata.dat\n\u2022 Directly from the APK \u2014 pick the APK in either Import, the app pulls both files out of it").apply { setPadding(dp(16), 0, dp(16), dp(4)) }
         val startViews = mutableListOf<View>()
         if (continueCard != null) startViews.add(continueCard)
-        startViews.addAll(listOf(libRow, metaRow, importHint, undoRow, undoAllRow, infoCard, backupCard, historyCard))
+        startViews.addAll(listOf(libRow, metaRow, undoRow, undoAllRow, infoCard, backupCard, historyCard))
         return page(*startViews.toTypedArray())
     }
 
@@ -1584,7 +1584,9 @@ class MainActivity : AppCompatActivity() {
         // Include Unity/System switch lives in Settings > Analysing now (like Patch Defaults) - not here.
         // Metadata pick removed from Find — import it once on Start (global-metadata.dat row).
         // metaText is kept as a plain object so the metadata import + clearCache don't crash.
-        sumText = tv(summaryLine(), MR.style.TextAppearance_Material3_BodyLarge).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()) }
+        // Finished Analysing line: ONE row, no wrap, no scroll, never out of the card border.
+        // Single line + END ellipsize, so even a huge count stays inside the card.
+        sumText = tv(summaryLine(), MR.style.TextAppearance_Material3_BodyLarge).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); maxLines = 1; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; textSize = 15f }
         dumpSummary = hint(if (st.dumpReport.isEmpty()) "" else st.dumpReport).apply {
             typeface = fontMono(); textSize = 11f; setTextIsSelectable(true); visibility = View.GONE
         }
@@ -1661,8 +1663,12 @@ class MainActivity : AppCompatActivity() {
             addView(chipRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         }
-        filterField = Field("Search suggestions...", 1, false,
-            "🔎 Search inside the cards below — Class, Method, RVA, category, return type, e.g. QuestBoard, getGems, 225C6E0, Ads. Leave empty to see everything.")
+        // Search box: the "Search inside the cards below..." paragraph used to sit UNDER
+        // the box (the "fix text"). It is now the box's placeholder (hint) instead, so
+        // the paragraph is gone and the explanation shows inside the box when empty.
+        filterField = Field("Search suggestions...", 1, false, null)
+        filterField.edit.hint = "🔎 Search inside the cards below — Class, Method, RVA, category, return type, e.g. QuestBoard, getGems, 225C6E0, Ads. Leave empty to see everything."
+        filterField.edit.ellipsize = TextUtils.TruncateAt.END
         sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
         moreBtn = btn("Show more", 2) { sugLimit += 10; renderSuggestions() }
@@ -1730,14 +1736,14 @@ class MainActivity : AppCompatActivity() {
         return pg
     }
 
-    // Summary under Analyze: ONE line only — "Finished Analysing (N suggestions)".
+    // Summary under Analyze: ONE line only — "Finished Analysing: N suggestions".
+    // Shorter than "Finished Analysing (N suggestions)" — no parentheses, no trailing
+    // sentence — so it fits one row inside the card even at 4-digit counts.
     // Per-category counts already live inside the chips ("Resources • 12"), so the
     // old "Found 114 resources, 400 ads, ..." wall is gone.
     private fun summaryLine(): String {
         if (st.dump == null) return "Nothing analysed yet."
-        val sg = st.suggestions
-        if (sg.isEmpty()) return "Finished Analysing (0 suggestions) — no matching functions were found."
-        return "Finished Analysing (${sg.size} suggestions)"
+        return "Finished Analysing: ${st.suggestions.size} suggestions"
     }
     private fun catColor(c: String): Int = Hints.colorFor(c)
     private fun catEmoji(c: String): String = Hints.emojiFor(c)
@@ -1901,6 +1907,11 @@ class MainActivity : AppCompatActivity() {
             emptyText.text = when {
                 st.dump == null -> "Run Analyse to see suggestions."
                 st.suggestions.isEmpty() -> "No non-void functions with matching names were found."
+                showFavsOnly -> "No favorites yet — tap ⭐ on a card to favorite it, then it shows here."
+                showNoop -> "No useless suggestions in this list."
+                filterField.text.trim().isNotEmpty() -> "No matches for \"${filterField.text.trim()}\". Clear the search to see everything."
+                findFilterMode == 1 -> "Nothing patched yet — patch something and it shows here."
+                findFilterMode == 2 -> "Nothing new — everything here is already patched."
                 else -> "No matches. Change the filters."
             }
             emptyText.visibility = View.VISIBLE; moreBtn.visibility = View.GONE
@@ -2007,9 +2018,12 @@ private fun unityAllowed(): Boolean =
         // 4. Typing a name searches ALL categories — a name search should never be
         //    hidden because its category chip is off. 5. Favorites also ignores chips.
         val ignoreCats = q.isNotEmpty() || showFavsOnly
+        // Defensive: empty selectedCats (e.g. render fired mid-rebuild) must NOT
+        // filter everything out — chips default to all-checked, so empty means "all".
+        val activeCats = if (selectedCats.isEmpty()) cats.toSet() else selectedCats
         return st.suggestions.filter {
-            (!showNoop || it.kind == "noop") &&
-                (ignoreCats || (if (cat == null) it.category in selectedCats else it.category == cat)) &&
+            (if (showNoop) it.kind == "noop" else it.kind != "noop") &&
+                (ignoreCats || (if (cat == null) it.category in activeCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
                 (unityAllowed() || !isUnitySystem(it)) &&
                 (!showUnityOnly || isUnitySystem(it)) &&
