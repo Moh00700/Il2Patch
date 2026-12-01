@@ -538,24 +538,51 @@ class MainActivity : AppCompatActivity() {
         uselessSwitchState.setTextColor(if (showNoop) onCol else cOnVariant())
         unitySwitchState.setTextColor(if (showUnityOnly) onCol else cOnVariant())
     }
+    // Styled dropdown panel — NOT the stock PopupMenu (that was the pitch-black,
+    // square, narrow menu in the screenshots). Bottom sheet, rounded 20dp, card-2
+    // background (#303030, lighter than the page), selected row = lavender text + ✓.
+    private fun showDropdownDialog(titleText: String, items: List<String>, current: String, onPick: (String) -> Unit) {
+        val dlg = android.app.Dialog(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
+        col.background = GradientDrawable().apply { setColor(cCardBg2()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), cBorder()) }
+        val titleV = TextView(this).apply { text = titleText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(16), dp(4), dp(16), dp(8)) }
+        col.addView(titleV)
+        val scroll = android.widget.ScrollView(this)
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        items.forEach { item ->
+            val isSel = categoryNameOf(item) == categoryNameOf(current) || item == current
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
+            if (isSel) row.background = GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(12).toFloat() }
+            val tv = TextView(this).apply { text = item; textSize = 15f; typeface = fontBodyMedium(); setTextColor(if (isSel) cPrimary() else cOnSurface()) }
+            val check = TextView(this).apply { text = if (isSel) "✓" else ""; textSize = 16f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
+            row.addView(tv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); row.addView(check)
+            row.setOnClickListener { dlg.dismiss(); onPick(item) }
+            listCol.addView(row)
+        }
+        scroll.addView(listCol); col.addView(scroll)
+        dlg.setContentView(col)
+        dlg.window?.let { w ->
+            w.setBackgroundDrawableResource(android.R.color.transparent)
+            w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            w.setGravity(Gravity.BOTTOM)
+        }
+        dlg.show()
+    }
     // One dropdown, EXACTLY like the demo: lavender caps label above, dark pill field
     // (#3D3D3D, 56dp, bold white text, lavender chevron), grey helper line below.
-    // Tapping opens a PopupMenu (a real dropdown list) — no AutoComplete filtering bug.
+    // Tapping opens the styled dropdown panel (showDropdownDialog) — no stock PopupMenu, no AutoComplete filtering bug.
     private fun dropdownField(labelText: String, helperText: String, initial: String, getItems: () -> List<String>, onPick: (String) -> Unit, onValue: (TextView) -> Unit, onHelper: ((TextView) -> Unit)? = null): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val lab = TextView(this).apply { text = labelText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
         col.addView(lab)
         val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
-        pill.background = GradientDrawable().apply { setColor(cSurfaceVariant()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), cBorder()) }
+        pill.background = GradientDrawable().apply { setColor(0xFF404040.toInt()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF5A5A5A.toInt()) } // lighter than card, visible border — not black
         pill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56))
         val value = TextView(this).apply { text = initial; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
         val chev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
         pill.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); pill.addView(chev)
         pill.setOnClickListener {
-            val menu = android.widget.PopupMenu(this, pill)
-            getItems().forEachIndexed { i, item -> menu.menu.add(0, i, i, item) }
-            menu.setOnMenuItemClickListener { mi -> value.text = mi.title.toString(); onPick(mi.title.toString()); true }
-            menu.show()
+            showDropdownDialog(labelText, getItems(), value.text.toString()) { picked -> value.text = picked; onPick(picked) }
         }
         col.addView(pill)
         val helper = TextView(this).apply { text = helperText; textSize = 12f; typeface = fontBody(); setTextColor(cOnVariant()); setPadding(0, dp(4), 0, dp(4)) }
@@ -565,11 +592,12 @@ class MainActivity : AppCompatActivity() {
     }
     // Demo switch pill: pill background + Switch + label + On/Off. ON = filled lavender + dark text.
     private fun switchPill(viewId: Int, labelText: String, initialOn: Boolean, onToggle: (Boolean) -> Unit): LinearLayout {
-        val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6)) }
+        pill.layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
         pill.background = if (initialOn) pillDrawable(cPrimary(), 28) else outlineDrawable(28)
-        val sw = com.google.android.material.switchmaterial.SwitchMaterial(this).apply { isChecked = initialOn; isClickable = false }
-        val lab = TextView(this).apply { id = viewId; text = labelText; textSize = 13f; typeface = fontBodyMedium(); setTextColor(if (initialOn) 0xFF1E1B2E.toInt() else cOnSurface()) }
-        val state = TextView(this).apply { text = if (initialOn) "On" else "Off"; textSize = 13f; typeface = fontBodyMedium(); setTextColor(if (initialOn) 0xFF1E1B2E.toInt() else cOnVariant()); setPadding(dp(6), 0, 0, 0) }
+        val sw = com.google.android.material.switchmaterial.SwitchMaterial(this).apply { isChecked = initialOn; isClickable = false; scaleX = 0.75f; scaleY = 0.75f } // demo switch is small — full-size switch forced the label to wrap to 2–3 lines
+        val lab = TextView(this).apply { id = viewId; text = labelText; textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; typeface = fontBodyMedium(); setTextColor(if (initialOn) 0xFF1E1B2E.toInt() else cOnSurface()) }
+        val state = TextView(this).apply { text = if (initialOn) "On" else "Off"; textSize = 12f; maxLines = 1; typeface = fontBodyMedium(); setTextColor(if (initialOn) 0xFF1E1B2E.toInt() else cOnVariant()); setPadding(dp(4), 0, 0, 0) }
         pill.addView(sw); pill.addView(lab, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(4) }); pill.addView(state)
         pill.setOnClickListener { onToggle(!sw.isChecked) }
         if (viewId == 1001) { uselessSwitch = sw; uselessSwitchPill = pill; uselessSwitchState = state } else { unitySwitch = sw; unitySwitchPill = pill; unitySwitchState = state }
@@ -1730,7 +1758,7 @@ class MainActivity : AppCompatActivity() {
         switchRow.addView(unityPill, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         // Search history as a pill dropdown (demo: "🕘 Search history ⌄").
         val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
-        historyPill.background = GradientDrawable().apply { setColor(cSurfaceVariant()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), cBorder()) }
+        historyPill.background = GradientDrawable().apply { setColor(0xFF404040.toInt()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF5A5A5A.toInt()) }
         historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(8) }
         val historyLabel = TextView(this).apply { text = "🕘  Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
         val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
@@ -1741,6 +1769,7 @@ class MainActivity : AppCompatActivity() {
             else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
         }
         val filtersCard = card(groupView, categoryView, filterView, switchRow.top(8), historyPill)
+        filtersCard.setCardBackgroundColor(cCardBg2()) // demo card is LIGHTER than the page — #242424 made it look black
         showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
         // Search box: explanation lives UNDER the box again (helper text). Putting it
         // INSIDE the box as edit.hint overlapped the floating "Search suggestions..."
