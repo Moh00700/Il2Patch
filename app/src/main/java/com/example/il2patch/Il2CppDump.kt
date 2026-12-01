@@ -893,11 +893,26 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
             c.startsWith("mono.") || c.contains("mscorlib") || c.contains("netstandard")
     }
 
+    // Exact RVAs of the suggestions that came from a Unity/System row
+    // (UnityEngine / System assembly, or a class/namespace containing
+    // Unity/System). The UI MUST use this set — it cannot reproduce it from
+    // Suggestion.cls alone: UnityEngine.GameObject contains neither "unity"
+    // nor "system" in its class name, so a name-only check missed ~246 of
+    // the ~255 extras and only found 9 game classes named *UnityUI.
+    var unitySystemRvas: Set<Long> = emptySet()
+        private set
+
     fun suggestions(): List<Suggestion> {
         val all = ArrayList<Suggestion>()
+        val unity = HashSet<Long>()
         forEachMethod { r ->
-            if (includeUnitySystem || !isUnitySystemRow(r)) all.addAll(Hints.classify(r))
+            if (includeUnitySystem || !isUnitySystemRow(r)) {
+                val made = Hints.classify(r)
+                if (isUnitySystemRow(r)) made.forEach { unity.add(it.rva) }
+                all.addAll(made)
+            }
         }
+        unitySystemRvas = unity
         return Hints.rank(all)
     }
 
