@@ -1774,9 +1774,9 @@ class MainActivity : AppCompatActivity() {
         val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
         historyPill.background = GradientDrawable().apply { setColor(0xFF404040.toInt()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF5A5A5A.toInt()) }
         historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(8) }
-        val historyLabel = TextView(this).apply { text = "🕘  Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+        val historyPillLabel = TextView(this).apply { text = "🕘  Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
         val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
-        historyPill.addView(historyLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); historyPill.addView(historyChev)
+        historyPill.addView(historyPillLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); historyPill.addView(historyChev)
         historyPill.setOnClickListener {
             val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
             if (h.isEmpty()) toast("No searches yet")
