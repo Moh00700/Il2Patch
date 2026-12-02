@@ -415,12 +415,14 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
 
     // ------------------------------------------------------------------ analysis
 
+    // includeAll is ignored now: Unity/System is ALWAYS loaded (filed under the
+    // System category in the UI) and void functions are never suggested.
     fun analyze(includeAll: Boolean, progress: (String) -> Unit) {
         progress("Reading metadata...")
         parseMetadata()
 
-        target = BooleanArray(imgCount) { includeAll || !isSystemImage(str(imgName[it])) }
-        includeUnitySystem = includeAll
+        target = BooleanArray(imgCount) { true } // every assembly, Unity/System included
+        includeUnitySystem = true
         val names = ArrayList<String>()
         for (i in 0 until imgCount) if (target[i]) names.add(str(imgName[i]))
         d("Assemblies analysed: ${names.size} of $imgCount" + if (names.size <= 8) " (" + names.joinToString(", ") + ")" else "")
@@ -906,11 +908,12 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
         val all = ArrayList<Suggestion>()
         val unity = HashSet<Long>()
         forEachMethod { r ->
-            if (includeUnitySystem || !isUnitySystemRow(r)) {
-                val made = Hints.classify(r)
-                if (isUnitySystemRow(r)) made.forEach { unity.add(it.rva) }
-                all.addAll(made)
-            }
+            // No gate, no void: every row is classified, Unity/System rows are
+            // recorded in the unity set (the UI files them under "System"),
+            // and void functions never become suggestions.
+            val made = Hints.classify(r).filter { it.ret != "void" }
+            if (isUnitySystemRow(r)) made.forEach { unity.add(it.rva) }
+            all.addAll(made)
         }
         unitySystemRvas = unity
         return Hints.rank(all)
