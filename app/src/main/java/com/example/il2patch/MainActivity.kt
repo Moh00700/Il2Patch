@@ -496,7 +496,7 @@ class MainActivity : AppCompatActivity() {
         s.cls.contains("Btn", ignoreCase = true) || s.cls.contains("View", ignoreCase = true)
     private val selectedCats = mutableSetOf<String>()
     // Dropdown state (Find) — identical to the live Find Dropdowns demo.
-    private var selectedCategoryDisplay = "Resources" // single category only: "⭐ Favorites" | "<Cat> • N" — never All
+    private var selectedCategoryDisplay = "All categories" // closed-pill summary of selectedCats — rebuilt by categoryDisplay(), never hand-set
     private lateinit var groupDropdownValue: TextView
     private lateinit var categoryDropdownValue: TextView
     private lateinit var filterDropdownValue: TextView
@@ -506,16 +506,65 @@ class MainActivity : AppCompatActivity() {
     // Cats visible for the current group: All -> all 20, otherwise that group's cats.
     private fun groupCats(): List<String> = if (selectedGroup == "All") cats else chipGroups[selectedGroup] ?: cats
     private fun categoryNameOf(display: String): String = display.substringBefore(" • ").trim()
-    // Sync selectedCats from Group + Category dropdowns, so filteredSuggestions() needs no change.
-    // SINGLE category only: selectedCats holds exactly one category (or none for Favorites).
-    // Group only chooses which categories the dropdown offers — it never adds cats itself.
-    private fun firstCatDisplay(): String {
-        val c = groupCats().firstOrNull() ?: return "Resources"
-        return "$c • ${st.suggestions.count { catOf(it) == c }}"
+    // Multi-select: selectedCats is the source of truth — one category, several,
+    // or all of the group. filteredSuggestions() already filters on this set, so
+    // it needs no change. Favorites is separate (showFavsOnly) and clears cats.
+    // Group change selects ALL categories of the new group (so switching group
+    // never leaves you staring at an empty list).
+    private fun firstCatDisplay(): String = categoryDisplay()
+    private fun syncSelectedCatsFromDropdowns() { /* selectedCats is maintained by the multi dialog + group change */ }
+    // Closed-pill summary: "⭐ Favorites" | "All categories • N" | "Resources • 69" |
+    // "Resources, Ads • 283" | "Resources + 2 more • 400"
+    private fun categoryDisplay(): String {
+        if (showFavsOnly) return "⭐ Favorites"
+        val total = st.suggestions.size
+        val chosen = selectedCats.filter { it in groupCats() }
+        if (chosen.isEmpty() || chosen.size >= groupCats().size) return "All categories • $total"
+        val n = st.suggestions.count { catOf(it) in chosen }
+        return if (chosen.size == 1) "${chosen[0]} • $n"
+        else if (chosen.size == 2) "${chosen[0]}, ${chosen[1]} • $n"
+        else "${chosen[0]} + ${chosen.size - 1} more • $n"
     }
-    private fun syncSelectedCatsFromDropdowns() {
-        if (showFavsOnly) { selectedCats.clear(); return } // favorites ignore categories
-        selectedCats.clear(); selectedCats.add(categoryNameOf(selectedCategoryDisplay))
+    // Category picker: same styled bottom sheet as the other dropdowns, but with
+    // CHECKBOXES — tapping a row toggles it and STAYS OPEN, so you can tick
+    // several categories. Done applies, All ticks/unticks everything.
+    private fun showMultiCategoryDialog() {
+        val dlg = android.app.Dialog(this)
+        val chosen = (if (showFavsOnly) emptySet() else selectedCats.filter { it in groupCats() }).toMutableSet()
+        var favs = showFavsOnly
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
+        col.background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), cBorder()) }
+        col.addView(TextView(this).apply { text = "CATEGORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(16), dp(4), dp(16), dp(8)) })
+        val scroll = android.widget.ScrollView(this)
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val rows = ArrayList<() -> Unit>()
+        fun addRow(label: String, isSel: () -> Boolean, onTap: () -> Unit) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
+            val box = TextView(this).apply { textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, 0, dp(12), 0) }
+            val tv = TextView(this).apply { text = label; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+            fun paint() { box.text = if (isSel()) "☑" else "☐"; row.background = if (isSel()) GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(12).toFloat() } else null; tv.setTextColor(if (isSel()) cPrimary() else cOnSurface()) }
+            paint(); rows.add(::paint)
+            row.addView(box); row.addView(tv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.setOnClickListener { onTap(); rows.forEach { it() } }
+            listCol.addView(row)
+        }
+        addRow("All categories", { !favs && chosen.size >= groupCats().size }, { favs = false; if (chosen.size >= groupCats().size) chosen.clear() else chosen.addAll(groupCats()) })
+        addRow("⭐ Favorites", { favs }, { favs = !favs; if (favs) chosen.clear() })
+        groupCats().forEach { c ->
+            val n = st.suggestions.count { catOf(it) == c }
+            addRow("$c • $n", { !favs && c in chosen }, { favs = false; if (c in chosen) chosen.remove(c) else chosen.add(c) })
+        }
+        scroll.addView(listCol); col.addView(scroll)
+        col.addView(btn("Done", 2) {
+            dlg.dismiss()
+            showFavsOnly = favs
+            if (favs) selectedCats.clear()
+            else { selectedCats.clear(); selectedCats.addAll(if (chosen.isEmpty()) groupCats() else chosen) } // nothing ticked = show all, never an empty list
+            selectedCategoryDisplay = categoryDisplay(); sugLimit = 10; renderSuggestions()
+        }.top(8))
+        dlg.setContentView(col)
+        dlg.window?.let { w -> w.setBackgroundDrawableResource(android.R.color.transparent); w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT); w.setGravity(Gravity.BOTTOM) }
+        dlg.show()
     }
     // Styled dropdown panel — NOT the stock PopupMenu (that was the pitch-black,
     // square, narrow menu in the screenshots). Bottom sheet, rounded 20dp, card-2
@@ -550,7 +599,7 @@ class MainActivity : AppCompatActivity() {
     // One dropdown, EXACTLY like the demo: lavender caps label above, dark pill field
     // (#3D3D3D, 56dp, bold white text, lavender chevron), grey helper line below.
     // Tapping opens the styled dropdown panel (showDropdownDialog) — no stock PopupMenu, no AutoComplete filtering bug.
-    private fun dropdownField(labelText: String, helperText: String, initial: String, getItems: () -> List<String>, onPick: (String) -> Unit, onValue: (TextView) -> Unit, onHelper: ((TextView) -> Unit)? = null): View {
+    private fun dropdownField(labelText: String, helperText: String, initial: String, getItems: () -> List<String>, onPick: (String) -> Unit, onValue: (TextView) -> Unit, onHelper: ((TextView) -> Unit)? = null, onOpen: (() -> Unit)? = null, showHelper: Boolean = true): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val lab = TextView(this).apply { text = labelText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
         col.addView(lab)
@@ -561,12 +610,20 @@ class MainActivity : AppCompatActivity() {
         val chev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
         pill.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); pill.addView(chev)
         pill.setOnClickListener {
-            showDropdownDialog(labelText, getItems(), value.text.toString()) { picked -> value.text = picked; onPick(picked) }
+            if (onOpen != null) onOpen()
+            else showDropdownDialog(labelText, getItems(), value.text.toString()) { picked -> value.text = picked; onPick(picked) }
         }
         col.addView(pill)
-        val helper = TextView(this).apply { text = helperText; textSize = 12f; typeface = fontBody(); setTextColor(cOnVariant()); setPadding(0, dp(4), 0, dp(4)) }
-        col.addView(helper)
-        onValue(value); onHelper?.invoke(helper)
+        // Group / Category have no helper line anymore (the "All groups — ..." /
+        // "N categories in this group • ..." texts are gone). Filter never had one.
+        // When showHelper is false the helper TextView is not created at all, so
+        // refreshCatChipLabels' guarded helper writes simply do nothing.
+        if (showHelper) {
+            val helper = TextView(this).apply { text = helperText; textSize = 12f; typeface = fontBody(); setTextColor(cOnVariant()); setPadding(0, dp(4), 0, dp(4)) }
+            col.addView(helper)
+            onHelper?.invoke(helper)
+        }
+        onValue(value)
         return col
     }
     // Demo "Showing N of M" line: bold, N in lavender.
@@ -1630,11 +1687,16 @@ class MainActivity : AppCompatActivity() {
         val infoCard = card(filesInfoHeader, filesInfoBody.top(8))
         refreshFilesInfo() // empty state shows "Files Info:  No Files Loaded."
         // 12. Continue with last game — only when nothing is open right now.
+        // Short name, not the raw filename twice: "1Loot_Road_...-v1.23.1.apk"
+        // used to appear once as the game AND once inside the metadata line,
+        // a 6-line wall of the same text. Metadata is just ✓ / not saved yet.
         val lastUri = prefs.getString("last_uri", null); val lastName = prefs.getString("last_name", null)
-        val lastMetaName = prefs.getString("last_meta_name", null)
+        val shortGame = (lastName ?: "").removeSuffix(".apk").removeSuffix(".xapk").removeSuffix(".zip")
+            .replace('_', ' ').trim().ifEmpty { "last game" }
+        val metaLine = if (!prefs.getString("last_meta_name", null).isNullOrEmpty()) "Metadata: ✓ saved" else "Metadata: not saved yet — import it after Continue"
         val continueCard = if (st.patcher == null && !lastUri.isNullOrEmpty()) card(
             title("🕘  Continue with last game?"),
-            subtitle("Pick up where you left off:\n$lastName" + if (!lastMetaName.isNullOrEmpty()) "\n$lastMetaName" else "\nMetadata: not saved yet — import it after Continue"),
+            subtitle("Pick up where you left off:\n$shortGame\n$metaLine").apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END },
             btn("Continue", 2) {
                 try { restoreLastMetadata(); loadSource(Uri.parse(lastUri)) } catch (e: Exception) { toast("That file is gone — pick it again") }
             }) else null
@@ -1653,7 +1715,7 @@ class MainActivity : AppCompatActivity() {
         refreshHistory()
         // Import explainer — START TAB ONLY (not in the shared header, so it does
         // NOT show on Find / Patch / Settings). First view on Start, bold, centred.
-        val importHint = hint("You can import both files two ways:\n\u2022 From your own folder \u2014 pick the extracted libil2cpp.so and global-metadata.dat\n\u2022 Directly from the APK \u2014 pick the APK in either Import, the app pulls both files out of it").apply { textSize = 14f; gravity = Gravity.CENTER; setPadding(dp(16), dp(4), dp(16), dp(12)); typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(cOnSurface().toInt()) }
+        val importHint = hint("You can import both files two ways:\n\u2022 From your own folder \u2014 pick the extracted libil2cpp.so and global-metadata.dat\n\u2022 Directly from the APK \u2014 pick the APK once, the app pulls libil2cpp.so and global-metadata.dat out of it automatically").apply { textSize = 14f; gravity = Gravity.START; setPadding(dp(16), dp(4), dp(16), dp(12)); typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(cOnSurface().toInt()) }
         val startViews = mutableListOf<View>()
         startViews.add(importHint)
         if (continueCard != null) startViews.add(continueCard)
@@ -1687,19 +1749,17 @@ class MainActivity : AppCompatActivity() {
             row(btn("Analyse", 2) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
             techBtn!!.top(8), dumpSummary.top(8))
         // GROUP / CATEGORY / FILTER are DROPDOWNS in ONE card, identical to the live demo.
-        selectedCats.clear(); syncSelectedCatsFromDropdowns()
+        selectedCats.clear(); selectedCats.addAll(groupCats()) // default: all categories of the group
         val groupNames = listOf("All") + chipGroups.keys.toList()
         val groupView = dropdownField("Group", "All groups — includes Unlocks & Timers.", selectedGroup,
             { groupNames },
-            { g -> selectedGroup = g; selectedCategoryDisplay = firstCatDisplay(); syncSelectedCatsFromDropdowns(); refreshCatChipLabels(); sugLimit = 10; renderSuggestions() },
-            { v -> groupDropdownValue = v }, { h -> groupHelperText = h })
-        val categoryView = dropdownField("Category", "One category at a time • Favorites is always available.", selectedCategoryDisplay,
-            { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { catOf(it) == c }}" } }, // no All — list shows exactly one category,
-            { picked ->
-                showFavsOnly = categoryNameOf(picked) == "⭐ Favorites" || categoryNameOf(picked) == "Favorites"
-                selectedCategoryDisplay = picked; syncSelectedCatsFromDropdowns(); sugLimit = 10; renderSuggestions()
-            },
-            { v -> categoryDropdownValue = v }, { h -> categoryHelperText = h })
+            { g -> selectedGroup = g; showFavsOnly = false; selectedCats.clear(); selectedCats.addAll(groupCats()); selectedCategoryDisplay = categoryDisplay(); refreshCatChipLabels(); sugLimit = 10; renderSuggestions() },
+            { v -> groupDropdownValue = v }, { h -> groupHelperText = h }, showHelper = false)
+        val categoryView = dropdownField("Category", "Tick one or several categories • Favorites is always available.", selectedCategoryDisplay,
+            { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { catOf(it) == c }}" } },
+            { /* single-pick path unused — the multi dialog below owns picking */ },
+            { v -> categoryDropdownValue = v }, { h -> categoryHelperText = h },
+            onOpen = { showMultiCategoryDialog() }, showHelper = false)
         val filterView = dropdownField("Filter", "", listOf("All", "Patched", "New")[findFilterMode.coerceIn(0, 2)] + " (${st.suggestions.size})",
             { val total = st.suggestions.size; val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }; listOf("All ($total)", "Patched ($p)", "New (${total - p})") },
             { picked ->
@@ -1707,7 +1767,10 @@ class MainActivity : AppCompatActivity() {
                 sugLimit = 10; renderSuggestions()
             },
             { v -> filterDropdownValue = v })
-        // Search history as a pill dropdown (demo: "🕘 Search history ⌄").
+        // Search history as a pill dropdown (demo: "🕘 Search history ⌄") — now with
+        // its own "SEARCH HISTORY" label above the pill, same lavender caps style
+        // as Group / Category / Filter, so it reads as a fourth dropdown, not a stray button.
+        val historyLabel = TextView(this).apply { text = "SEARCH HISTORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
         val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
         historyPill.background = GradientDrawable().apply { setColor(0xFF404040.toInt()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF5A5A5A.toInt()) }
         historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(8) }
@@ -1719,13 +1782,12 @@ class MainActivity : AppCompatActivity() {
             if (h.isEmpty()) toast("No searches yet")
             else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
         }
-        val filtersCard = card(groupView, categoryView, filterView, historyPill)
+        val filtersCard = card(groupView, categoryView, filterView, historyLabel, historyPill)
         showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
-        // Search box: explanation lives UNDER the box again (helper text). Putting it
-        // INSIDE the box as edit.hint overlapped the floating "Search suggestions..."
-        // label — both texts rendered on top of each other. Reverted.
-        filterField = Field("Search suggestions...", 1, false,
-            "🔎 Search inside the cards below — Class, Method, RVA, category, return type, e.g. QuestBoard, getGems, 225C6E0, Ads. Leave empty to see everything.")
+        // Search box: the explanation now lives ABOVE the box as its label, replacing
+        // the old "SEARCH SUGGESTIONS" label — no helper text under the box anymore,
+        // so the box sits straight above "Showing N of M". Field helper = null.
+        filterField = Field("Search suggestions...", 1, false, null)
         sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
         moreBtn = btn("Show more", 2) { sugLimit += 10; renderSuggestions() }
@@ -1744,7 +1806,12 @@ class MainActivity : AppCompatActivity() {
             // "2 FIX" header removed — it was a stray label with no FIX content under
             // it. GROUP / CATEGORY / FILTER stay exactly as they were.
             filtersCard,
-            label("🔎  SEARCH SUGGESTIONS", cPrimary()).top(8),
+            // Label above the box = the explanation itself (not uppercased — label()
+            // would force "SEARCH INSIDE THE CARDS BELOW..." into caps). Same
+            // padding as the other section labels, normal sentence case.
+            tv("🔎  Search inside the cards below — Class, Method, RVA, category, return type, e.g. QuestBoard, getGems, 225C6E0, Ads. Leave empty to see everything.", MR.style.TextAppearance_Material3_BodyMedium).apply {
+                typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(dp(4), dp(16), 0, dp(6)); setLineSpacing(0f, 1.25f)
+            }.top(8),
             filterField.asView(),
             showingText,
             emptyText, sugList.top(0), moreBtn.top(4),
@@ -1853,11 +1920,12 @@ class MainActivity : AppCompatActivity() {
         if (!::categoryDropdownValue.isInitialized) return
         val counts = HashMap<String, Int>()
         for (s in st.suggestions) { val c = catOf(s); counts[c] = (counts[c] ?: 0) + 1 }
-        // Keep the current selection if it is still valid (rewritten with its count), else fall back to the group's first category.
-        val cur = categoryNameOf(selectedCategoryDisplay)
-        val stillValid = cur == "⭐ Favorites" || cur == "Favorites" || cur in groupCats()
-        if (!stillValid) { selectedCategoryDisplay = firstCatDisplay(); syncSelectedCatsFromDropdowns() }
-        else if (cur in groupCats()) selectedCategoryDisplay = "$cur • ${st.suggestions.count { catOf(it) == cur }}" // closed pill shows the count, like "Unlocks • 14"
+        // Keep the ticked set, dropping any category the current group no longer
+        // offers (e.g. group changed) — never fall back to a single category.
+        // System is LAST in the All group, so it sits at the bottom of the picker;
+        // scroll the picker to the end to tick it.
+        if (!showFavsOnly) { selectedCats.retainAll(groupCats()); if (selectedCats.isEmpty()) selectedCats.addAll(groupCats()) }
+        selectedCategoryDisplay = categoryDisplay()
         if (categoryDropdownValue.text.toString() != selectedCategoryDisplay) categoryDropdownValue.text = selectedCategoryDisplay
         if (::groupDropdownValue.isInitialized && groupDropdownValue.text.toString() != selectedGroup) groupDropdownValue.text = selectedGroup
         if (::filterDropdownValue.isInitialized) {
@@ -1867,7 +1935,7 @@ class MainActivity : AppCompatActivity() {
             if (filterDropdownValue.text.toString() != fName) filterDropdownValue.text = fName
         }
         if (::groupHelperText.isInitialized) groupHelperText.text = if (selectedGroup == "All") "All groups — includes Unlocks & Timers." else "Group: $selectedGroup — ${groupCats().size} categories."
-        if (::categoryHelperText.isInitialized) categoryHelperText.text = "${groupCats().size} categories in this group • Favorites is always available."
+        if (::categoryHelperText.isInitialized) categoryHelperText.text = "${groupCats().size} categories in this group • tick one or several • Favorites is always available."
     }
     private fun refreshPatchSelectedBtn() {
         if (!::patchSelectedBtn.isInitialized) return
@@ -1970,7 +2038,11 @@ class MainActivity : AppCompatActivity() {
                 log("Analysing done: ${an.resolvedMethods} methods, ${sg.size} suggestions")
                 ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 10; renderSuggestions(); refreshHint(); refreshFilesInfo()
                     val u = sg.count { isUnitySystem(it) }
-                    if (u > 0) toast("System category: $u Unity / System suggestion(s)") }
+                    // Total, not just the Unity/System slice: the old toast ("System
+                    // category: 261 Unity / System...") sat at the bottom and looked
+                    // like the result, while the real total (1763) was only in the
+                    // card above it. One toast now: total + the System breakdown.
+                    toast("Analysed: ${sg.size} suggestions" + if (u > 0) " ($u in System)" else "") }
             } catch (e: AnalyzeCancelled) {
                 // 3. Cancelled: throw from the callback stops the analyzer loop early,
                 // and the flag check right after analyze() catches the case where the
@@ -2436,13 +2508,49 @@ class MainActivity : AppCompatActivity() {
                 val f = File(cacheDir, "input.apk")
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Copying APK") } }
                 st.apkFile = f; st.apkEntry = null
-                val names = ApkTools.listCandidates(f); ui { showEntryDialog(names) }
+                // No picker: libil2cpp.so is auto-picked from the APK (arm64 first),
+                // and global-metadata.dat is pulled out in the same step. The old
+                // "Pick the file to patch" dialog listed every .so in the APK
+                // (Firebase, AppLovin, burst, ...) and made you hunt for the one
+                // that matters. It only still appears if the APK has no libil2cpp.so.
+                autoPickFromApk(f)
             } else {
                 st.apkFile = null; st.apkEntry = null
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Loading") } }
                 finishLoad(name)
             }
         }
+    }
+    // APK import, no picking: find libil2cpp.so, preferring arm64-v8a, extract it
+    // to work, and pull global-metadata.dat out of the same APK — so one APK
+    // pick loads BOTH files. Runs inside loadSource's bg{} — never on the UI thread.
+    private fun autoPickFromApk(apk: File) {
+        val names = ApkTools.listCandidates(apk)
+        val abiRank = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        // lib/<abi>/libil2cpp.so — rank by ABI, arm64 first. Split APKs can carry
+        // one libil2cpp.so per ABI; picking arm64 on an arm64 phone is always right.
+        val lib = names.filter { it.endsWith("libil2cpp.so") }
+            .minByOrNull { e -> abiRank.indexOf(e.split("/").getOrNull(1) ?: "").let { if (it < 0) 99 else it } }
+            ?: names.firstOrNull { it.endsWith("libil2cpp.so") }
+        if (lib == null) { ui { showEntryDialog(names) }; return } // no libil2cpp.so: let the user pick another .so
+        try {
+            java.util.zip.ZipFile(apk).use { z ->
+                val e = z.getEntry(lib) ?: run { ui { showEntryDialog(names) }; return }
+                z.getInputStream(e).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Extracting libil2cpp.so") } }
+            }
+        } catch (e: Exception) { ui { toast("Could not read libil2cpp.so from this APK: ${e.message}") }; return }
+        st.apkEntry = lib
+        // Metadata from the same APK — no second pick. Replaces any older metadata
+        // (it belongs to whatever game was loaded before, not this APK).
+        try {
+            val mf = extractMetaFromApk(apk)
+            if (mf != null && isValidMetadata(mf)) {
+                val old = st.metaFile; if (old != null && old != mf) old.delete()
+                st.metaFile = mf; st.metaName = "global-metadata.dat (from ${st.srcName})"
+                prefs.edit().putString("last_meta_path", mf.absolutePath).putString("last_meta_name", st.metaName).apply()
+            }
+        } catch (_: Exception) { /* metadata stays as-is — Analyse will ask for it */ }
+        finishLoad("${st.srcName} > $lib (auto) + metadata")
     }
     private fun showEntryDialog(names: List<String>) {
         if (names.isEmpty()) { toast("No .so files found in this APK"); setStatus("No .so files found."); return }
