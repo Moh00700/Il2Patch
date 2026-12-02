@@ -461,21 +461,27 @@ class MainActivity : AppCompatActivity() {
     }
     // One row, NO scroll, NO clipping: weighted chips fill the card exactly.
     // 5 type chips: ~60dp each on a 360dp phone — "double" fits. 4 seg chips: ~77dp each.
-    private fun singleChipRow(labels: List<String>, buttons: ArrayList<MaterialButton>, initial: Int, onPick: (Int) -> Unit, topMargin: Int = 4): View {
+    private fun singleChipRow(labels: List<String>, buttons: ArrayList<MaterialButton>, initial: Int, onPick: (Int) -> Unit, topMargin: Int = 4, scroll: Boolean = false): View {
         buttons.clear()
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         labels.forEachIndexed { idx, label ->
             val b = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle)
             b.id = View.generateViewId(); b.text = label; b.isAllCaps = false; b.isCheckable = true
             b.typeface = fontBodyMedium(); styleSegButton(b)
-            b.setPadding(dp(4), 0, dp(4), 0)
+            b.setPadding(if (scroll) dp(16) else dp(4), 0, if (scroll) dp(16) else dp(4), 0)
             b.setOnClickListener { onPick(idx) }
             buttons.add(b)
-            row.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (idx > 0) marginStart = dp(6) })
+            row.addView(b, if (scroll) LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { if (idx > 0) marginStart = dp(6) }
+                else LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (idx > 0) marginStart = dp(6) })
         }
         buttons.forEachIndexed { idx, b -> paintSingleChip(b, idx == initial) }
         row.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { this.topMargin = dp(topMargin) }
-        return row
+        if (!scroll) return row
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { this.topMargin = dp(topMargin) }
+        }
     }
     private fun selectSeg(i: Int) {
         curSeg = i
@@ -1498,7 +1504,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         offsetField = Field("Function address (hex)", 1, true,
             "📌 Example: 1A2B3C — copy it from Find (RVA) or from Ghidra. Do NOT type a file offset here when RVA is ON.")
-        rvaSwitch = sw("RVA from Il2CppDumper / Find  — ON = address from the game, OFF = raw file offset", prefs.getBoolean("def_rva", true))
+        rvaSwitch = sw("RVA — ON = address from Find, OFF = raw file offset", prefs.getBoolean("def_rva", true))
         targetCard = card(
             title("🎯  Target address"),
             subtitle("This is the function every Patch button below will edit. Fill it from Find, or type it by hand."),
@@ -1745,7 +1751,7 @@ class MainActivity : AppCompatActivity() {
         techDetailsBtn = techBtn!!
         val run = card(
             title("🔍  Analyse"),
-            subtitle("Reads every class and method and picks the ones that likely control gems / coins, ads, premium, stats, weapons, movement, enemies, map, saves, shop, daily rewards, settings, vehicles or bars. Names are hints — always test in-game."),
+            subtitle("Finds the methods that control gems, coins, ads, premium and more. Names are hints — always test in-game."),
             row(btn("Analyse", 2) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
             techBtn!!.top(8), dumpSummary.top(8))
         // GROUP / CATEGORY / FILTER are DROPDOWNS in ONE card, identical to the live demo.
@@ -1766,14 +1772,14 @@ class MainActivity : AppCompatActivity() {
                 findFilterMode = when { picked.startsWith("Patched") -> 1; picked.startsWith("New") -> 2; else -> 0 }
                 sugLimit = 10; renderSuggestions()
             },
-            { v -> filterDropdownValue = v })
+            { v -> filterDropdownValue = v }, showHelper = false)
         // Search history as a pill dropdown (demo: "🕘 Search history ⌄") — now with
         // its own "SEARCH HISTORY" label above the pill, same lavender caps style
         // as Group / Category / Filter, so it reads as a fourth dropdown, not a stray button.
         val historyLabel = TextView(this).apply { text = "SEARCH HISTORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
         val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
         historyPill.background = GradientDrawable().apply { setColor(0xFF404040.toInt()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF5A5A5A.toInt()) }
-        historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(8) }
+        historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56))
         val historyPillLabel = TextView(this).apply { text = "🕘  Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
         val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
         historyPill.addView(historyPillLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); historyPill.addView(historyChev)
@@ -2185,7 +2191,7 @@ class MainActivity : AppCompatActivity() {
     // ---------- PATCH TAB ----------
     private fun patchPage(): ScrollView {
         // Type chips: separate gradient/outline chips, same as Find categories (no toggle group)
-        val typeRow = singleChipRow(types, typeButtons, curType, { selectType(it) }, 12)
+        val typeRow = singleChipRow(types, typeButtons, curType, { selectType(it) }, 12, scroll = true)
         valueField = Field("Value, e.g. 10000", 1, true,
             "💡 What should the function return? For gems = 999999, for bool = true / false, for price = 0.")
         returnResult = resultText()
@@ -2193,7 +2199,7 @@ class MainActivity : AppCompatActivity() {
             card(
                 title("🟢  Make the function return a value"),
                 subtitle("Easiest patch. The function stops running its old code and just returns your value. Best for getters: GetGems, IsPremium, GetHealth."),
-                hint("① Pick the type the function returns (check Find — it says “returns int / bool / float”).  ② Type the value.  ③ Tap Patch function."),
+                hint("① Pick the return type (Find shows it).  ② Type the value.  ③ Tap Patch function."),
                 typeRow, valueField.asView(),
                 row(btn("Preview", 2) { previewValue() }, btn("Patch function", 2) { doReturnValue() }).top(12),
                 row(btn("Save preset", 2) { saveCurrentAsPreset() }, btn("Apply preset", 2) { applyPresetDialog() }).top(4),
@@ -2209,13 +2215,12 @@ class MainActivity : AppCompatActivity() {
                 title("🟠  Write bytes"),
                 subtitle("For when you know exactly what bytes / assembly you want. Advanced — use Value tab if you're unsure."),
                 bytesField.asView(),
-                row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply", 2) { doPatch() }),
-                hint("Bytes are written exactly as typed. Use Value tab if you are unsure.").top(6)),
+                row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply", 2) { doPatch() })),
             card(title("👀  Read bytes"), subtitle("See what's really at the address before you change it."), lenField.asView(), btn("Read at address", 1) { doRead() }.top(8)),
             card(title("📋  Result"), patchResult)
         )
         batchField = Field("Patch list", 9, true,
-            "📝 One patch per line. # = comment (ignored). See the hint above the box for the exact format.")
+            "📝 One patch per line. # = comment (ignored).")
         dryCheck = sw("Dry run (check only, change nothing)", prefs.getBoolean("def_dry", false))
         batchResult = resultText()
         val list = section(
@@ -2225,7 +2230,7 @@ class MainActivity : AppCompatActivity() {
                 hint("Format — one per line, numbers in HEX:\n1A2B3C: mov w0, #1; ret\n1A2B50: 1F 20 03 D5\n1A2B60: 00 00 80 52 => 20 00 80 52\n1A2B70: return long 10000\nfind FD 7B ?? A9 +4: nop\n# comment").apply { typeface = fontMono() },
                 batchField.asView(), dryCheck,
                 hintWarn("⚠️ ALWAYS run with Dry run ON first. If it says 0 errors, turn Dry run OFF and run again to really patch.").top(4),
-                btn("Run list", 2) { runBatch() }.top(8),
+                row(btn("Run list", 2) { runBatch() }, btn("Clear", 1) { batchField.text = "" }).top(8),
                 row(btn("Load", 2) { pickText(REQ_LOAD_PATCHES) }, btn("Save", 2) { saveText() }),
                 // 7. Profiles — save this whole list under a name, load it back later.
                 row(btn("Save profile", 2) { saveProfile() }, btn("Load profile", 2) { loadProfile() }).top(4),
@@ -2234,12 +2239,12 @@ class MainActivity : AppCompatActivity() {
             card(title("📋  Result"), batchResult)
         )
         patternField = Field("Bytes with ?? wildcards", 1, true,
-            "🔍 Example: FD 7B ?? A9 ?? ?? 00 91  —  ?? means “any byte”. Patterns survive game updates better than addresses.")
+            "🔍 Example: FD 7B ?? A9 ?? ?? 00 91  —  ?? means “any byte”.")
         searchResult = resultText()
         val search = section(
             card(
                 title("🟣  Find a byte pattern"),
-                subtitle("Find code by its bytes, not its address. Useful when Il2CppDumper addresses are old / the game updated."),
+                subtitle("Find code by its bytes, not its address — survives game updates."),
                 patternField.asView(), btn("Search", 2) { doFind() }.top(8),
                 hint("Tap a match to use it as your target address.").top(6)),
             card(title("🎯  Matches"), searchResult)
