@@ -128,10 +128,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sugList: LinearLayout
     private lateinit var emptyText: TextView
     private lateinit var moreBtn: MaterialButton
-    private var sugLimit = 10 // 10 shown first, +10 per "Show more" tap
+    private var sugLimit = 25 // 25 shown first, +25 per "Show more" tap
     // Search debounce: typing "gems" fired 4 full rebuilds (sort + recount + rebuild
     // every card). Now it waits 150ms after the last keystroke and rebuilds once.
-    private val filterDebounce = Runnable { sugLimit = 10; renderSuggestions() }
+    private val filterDebounce = Runnable { sugLimit = 25; renderSuggestions() }
     // ---------- ALL-12 FEATURES state (all in-memory / prefs / app-private files — no AppState change) ----------
     private class HistEntry(val off: Long, val old: ByteArray, val new: ByteArray, val label: String, val time: Long = System.currentTimeMillis())
     private val history = ArrayList<HistEntry>() // 3. patch history, this session
@@ -386,7 +386,7 @@ class MainActivity : AppCompatActivity() {
     private fun primaryFill(): Int = if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt()
     private fun btn(text: String, kind: Int = 2, f: () -> Unit): MaterialButton {
         val b = when (kind) {
-            1 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF303030.toInt() else 0xFFE8E0FF.toInt()); setTextColor(cOnSurface().toInt()) } // tonal
+            1 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF352F4F.toInt() else 0xFFE8E0FF.toInt()); setTextColor(cPrimary().toInt()) } // tonal: purple tint + purple text so it never looks disabled
             2 -> MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { setTextColor(cPrimary().toInt()) } // outline, lavender/dark-purple text — never white
             3 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF3D2323.toInt() else 0xFFFDECEA.toInt()); setTextColor(cError().toInt()) } // danger
             else -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // primary
@@ -394,7 +394,7 @@ class MainActivity : AppCompatActivity() {
         b.text = text; b.isAllCaps = false
         b.maxLines = 1; b.ellipsize = android.text.TextUtils.TruncateAt.END // 1 line, always — "Restore original…" wrapped and got its bottom cut off
         b.minimumWidth = 0
-        b.typeface = fontBodyMedium(); b.textSize = 13.5f; b.cornerRadius = dp(28); b.minimumHeight = dp(48)
+        b.typeface = fontBodyMedium(); b.textSize = 13.5f; b.cornerRadius = dp(28); b.minimumHeight = dp(48); b.height = dp(48) // same height for every style
         b.insetTop = 0; b.insetBottom = 0
         b.setPadding(dp(8), 0, dp(8), 0)
         b.setOnClickListener { v ->
@@ -566,7 +566,7 @@ class MainActivity : AppCompatActivity() {
             showFavsOnly = favs
             if (favs) selectedCats.clear()
             else { selectedCats.clear(); selectedCats.addAll(if (chosen.isEmpty()) groupCats() else chosen) } // nothing ticked = show all, never an empty list
-            selectedCategoryDisplay = categoryDisplay(); sugLimit = 10; renderSuggestions()
+            selectedCategoryDisplay = categoryDisplay(); sugLimit = 25; renderSuggestions()
         }.top(8))
         dlg.setContentView(col)
         dlg.window?.let { w -> w.setBackgroundDrawableResource(android.R.color.transparent); w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT); w.setGravity(Gravity.BOTTOM) }
@@ -1025,13 +1025,16 @@ class MainActivity : AppCompatActivity() {
                 list.forEach { e ->
                     val label = e.getOrNull(0) ?: ""; val rvaHex = e.getOrNull(1) ?: ""
                     val kind = e.getOrNull(2) ?: ""; val value = e.getOrNull(3) ?: ""
-                    recentList.addView(row(
-                        tv(label, MR.style.TextAppearance_Material3_BodyMedium).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()) },
-                        btn("Use", 2) {
-                            offsetField.text = rvaHex; rvaSwitch.isChecked = true
-                            val ti = types.indexOf(kind); if (ti >= 0) selectType(ti)
-                            valueField.text = value; goPatch(0)
-                        }.apply { maxLines = 1 }))
+                    val lbl = tv(label.replace(".", ".\u200B").replace("_", "_\u200B"), MR.style.TextAppearance_Material3_BodyMedium).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); maxLines = 3; textSize = 13.5f }
+                    val use = compactBtn("Use", 2) {
+                        offsetField.text = rvaHex; rvaSwitch.isChecked = true
+                        val ti = types.indexOf(kind); if (ti >= 0) selectType(ti)
+                        valueField.text = value; goPatch(0)
+                    }
+                    val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                    line.addView(lbl, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    line.addView(use, LinearLayout.LayoutParams(WRAP_CONTENT, dp(40)).apply { leftMargin = dp(8) })
+                    recentList.addView(line)
                 }
             }
         }
@@ -1628,10 +1631,10 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(10), dp(10), dp(10), dp(10))
             }
             val tV = tv(titleText, MR.style.TextAppearance_Material3_TitleMedium).apply {
-                typeface = fontTitle(); textSize = 18f
+                typeface = fontTitle(); textSize = 16f
                 // Full text, never "…": 2 lines is enough for "global-metadata.dat"
                 // to show as "global-metadata." / "dat". Truncating hid what the row is.
-                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE
                 setTextColor(cOnSurface().toInt())
             }
             val sV = tv(subtitleText, MR.style.TextAppearance_Material3_BodySmall).apply {
@@ -1759,14 +1762,14 @@ class MainActivity : AppCompatActivity() {
         val run = card(
             title("🔍  Analyse"),
             subtitle("Finds the methods that control gems, coins, ads, premium and more. Names are hints — always test in-game."),
-            row(btn("Analyse", 2) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
+            row(btn("Analyse", 0) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
             techBtn!!.top(8), dumpSummary.top(8))
         // GROUP / CATEGORY / FILTER are DROPDOWNS in ONE card, identical to the live demo.
         selectedCats.clear(); selectedCats.addAll(groupCats()) // default: all categories of the group
         val groupNames = listOf("All") + chipGroups.keys.toList()
         val groupView = dropdownField("Group", "All groups — includes Unlocks & Timers.", selectedGroup,
             { groupNames },
-            { g -> selectedGroup = g; showFavsOnly = false; selectedCats.clear(); selectedCats.addAll(groupCats()); selectedCategoryDisplay = categoryDisplay(); refreshCatChipLabels(); sugLimit = 10; renderSuggestions() },
+            { g -> selectedGroup = g; showFavsOnly = false; selectedCats.clear(); selectedCats.addAll(groupCats()); selectedCategoryDisplay = categoryDisplay(); refreshCatChipLabels(); sugLimit = 25; renderSuggestions() },
             { v -> groupDropdownValue = v }, { h -> groupHelperText = h }, showHelper = false)
         val categoryView = dropdownField("Category", "Tick one or several categories • Favorites is always available.", selectedCategoryDisplay,
             { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { catOf(it) == c }}" } },
@@ -1777,7 +1780,7 @@ class MainActivity : AppCompatActivity() {
             { val total = st.suggestions.size; val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }; listOf("All ($total)", "Patched ($p)", "New (${total - p})") },
             { picked ->
                 findFilterMode = when { picked.startsWith("Patched") -> 1; picked.startsWith("New") -> 2; else -> 0 }
-                sugLimit = 10; renderSuggestions()
+                sugLimit = 25; renderSuggestions()
             },
             { v -> filterDropdownValue = v }, showHelper = false)
         // Search history as a pill dropdown (demo: "🕘 Search history ⌄") — now with
@@ -1793,7 +1796,7 @@ class MainActivity : AppCompatActivity() {
         historyPill.setOnClickListener {
             val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
             if (h.isEmpty()) toast("No searches yet")
-            else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear") { _, _ -> prefs.edit().remove("search_history").apply(); toast("Search history cleared") }.show()
+            else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 25; renderSuggestions() }.setNegativeButton("Clear") { _, _ -> prefs.edit().remove("search_history").apply(); toast("Search history cleared") }.show()
         }
         val filtersCard = card(groupView, categoryView, filterView, historyLabel, historyPill)
         showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
@@ -1803,7 +1806,7 @@ class MainActivity : AppCompatActivity() {
         filterField = Field("Search suggestions...", 1, false, null)
         sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
-        moreBtn = btn("Show more", 2) { sugLimit += 10; renderSuggestions() }
+        moreBtn = btn("Show more", 2) { sugLimit += 25; renderSuggestions() }
         moreBtn.visibility = View.GONE
         // 9. Patch every ticked suggestion in one go. 6. Recently patched, one tap to reuse.
         patchSelectedBtn = btn("Patch selected", 2) { patchSelected() }
@@ -2058,7 +2061,7 @@ class MainActivity : AppCompatActivity() {
                 st.dumpReport = "Done.\n" + an.diag.toString()
                 setStatus("Analysing done: ${an.resolvedMethods} methods")
                 log("Analysing done: ${an.resolvedMethods} methods, ${sg.size} suggestions")
-                ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 10; renderSuggestions(); refreshHint(); refreshFilesInfo()
+                ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 25; renderSuggestions(); refreshHint(); refreshFilesInfo()
                     val u = sg.count { isUnitySystem(it) }
                     // Total, not just the Unity/System slice: the old toast ("System
                     // category: 261 Unity / System...") sat at the bottom and looked
@@ -2217,26 +2220,27 @@ class MainActivity : AppCompatActivity() {
                 subtitle("Easiest patch. The function stops running its old code and just returns your value. Best for getters: GetGems, IsPremium, GetHealth."),
                 hint("① Pick the return type (Find shows it).  ② Type the value.  ③ Tap Patch function."),
                 typeRow, valueField.asView(),
-                row(btn("Preview", 2) { previewValue() }, btn("Patch function", 2) { doReturnValue() }).top(12),
+                row(btn("Preview", 2) { previewValue() }, btn("Patch function", 0) { doReturnValue() }).top(12),
                 row(btn("Save preset", 2) { saveCurrentAsPreset() }, btn("Apply preset", 2) { applyPresetDialog() }).top(4),
                 row(btn("Export", 2) { exportPresetDialog() }, btn("Import", 2) { pickText(REQ_IMPORT_PRESET) }).top(4)),
-            card(title("📋  Result"), subtitle("Green = patched. If it says “runs past end”, your address is wrong."), returnResult)
+            card(title("📋  Result"), subtitle("If it says “runs past end”, your address is wrong."), returnResult)
         )
         bytesField = Field("New bytes: hex or assembly", 3, true,
-            "✍️ Two ways: HEX like 1F 20 03 D5  OR  assembly like mov w0, #1; ret. Tap Presets if you're not sure.")
-        lenField = Field("Bytes to read", 1, true, "👀 How many bytes to show when you tap Read. 64 is enough to see the start of a function.")
+            "Two ways: HEX like 1F 20 03 D5  OR  assembly like mov w0, #1; ret. Tap Presets if you're not sure.")
+        lenField = Field("Bytes to read", 1, true, "How many bytes to show when you tap Read. 64 is enough to see the start of a function.")
+        if (lenField.text.isBlank()) lenField.text = "64"
         patchResult = resultText()
         val bytes = section(
             card(
                 title("🟠  Write bytes"),
                 subtitle("For when you know exactly what bytes / assembly you want. Advanced — use Value tab if you're unsure."),
                 bytesField.asView(),
-                row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply", 2) { doPatch() })),
+                row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply", 0) { doPatch() })),
             card(title("👀  Read bytes"), subtitle("See what's really at the address before you change it."), lenField.asView(), btn("Read at address", 1) { doRead() }.top(8)),
             card(title("📋  Result"), patchResult)
         )
         batchField = Field("Patch list", 9, true,
-            "📝 One patch per line. # = comment (ignored).")
+            "One patch per line. # = comment (ignored).")
         dryCheck = sw("Dry run (check only, change nothing)", prefs.getBoolean("def_dry", false))
         batchResult = resultText()
         val list = section(
@@ -2337,15 +2341,16 @@ class MainActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }),
             // Undo Changes — NOT under Defaults anymore. Stands alone as its own section.
-            label("↩  UNDO CHANGES", cPrimary()),
-            card(title("Undo Changes"),
+            label("SAVING", cPrimary()),
+            card(title("Saving"),
                 autoSwitch,
-                hint("ON = every patch lands immediately, OFF = patches wait in memory until you save.").top(4)),
+                hint("ON = every patch is written immediately, OFF = patches wait in memory until you save. Only affects .so files — APKs change only when you tap Build patched APK.").top(4)),
             label("🧹  STORAGE", cPrimary()),
             card(title("Clear cache"), subtitle("Clears metadata + APK copies"),
                 btn("Clear cache", 2) { clearCache() }),
             label("ABOUT", cPrimary()),
-            card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: last 5 kept, in the app folder\nGitHub: github.com/Moh00700/Il2Patch"),
+            card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: last 5 kept, in the app folder"),
+                btn("GitHub: Moh00700/Il2Patch", 1) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(4),
                 btn("What's new", 2) { showChangelog(force = true) },
                 btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(4),
                 hint("Checks GitHub Releases for a newer build.").top(4).also { updateStatusText = it })
