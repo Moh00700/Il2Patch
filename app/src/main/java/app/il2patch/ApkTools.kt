@@ -74,8 +74,8 @@ object ApkTools {
     fun buildSignedApk(
         context: Context,
         inApk: File,
-        entryName: String,
-        newData: File,
+        entryName: String?,
+        newData: File?,
         outApk: File,
         progress: (String) -> Unit
     ) {
@@ -83,14 +83,17 @@ object ApkTools {
         unsigned.delete()
         outApk.delete()
 
-        progress("Computing checksum...")
+        // entryName/newData null = just re-sign (used for the other APKs in a split bundle)
         val crc = CRC32()
-        newData.inputStream().use { i ->
-            val b = ByteArray(1 shl 16)
-            while (true) {
-                val n = i.read(b)
-                if (n < 0) break
-                crc.update(b, 0, n)
+        if (newData != null) {
+            progress("Computing checksum...")
+            newData.inputStream().use { i ->
+                val b = ByteArray(1 shl 16)
+                while (true) {
+                    val n = i.read(b)
+                    if (n < 0) break
+                    crc.update(b, 0, n)
+                }
             }
         }
 
@@ -104,7 +107,7 @@ object ApkTools {
                             name.endsWith(".EC") || name == "META-INF/MANIFEST.MF")
                     if (isOldSignature) continue
 
-                    if (name == entryName) {
+                    if (newData != null && name == entryName) {
                         val ne = ZipArchiveEntry(name)
                         ne.method = ZipEntry.STORED
                         ne.size = newData.length()
@@ -139,5 +142,59 @@ object ApkTools {
             .build()
             .sign()
         unsigned.delete()
+    }
+
+    private fun isInnerApk(name: String) = !name.endsWith("/") && name.lowercase().endsWith(".apk")
+
+    /** APKs inside a .apks/.xapk/.apkm bundle, most likely to hold libil2cpp.so first. */
+    fun listInnerApks(bundle: File): List<String> {
+        java.util.zip.ZipFile(bundle).use { z ->
+            fun rank(n: String): Int { val l = n.lowercase(); return when {
+                "arm64" in l -> 0; "armeabi" in l || "v7a" in l -> 1; "x86_64" in l -> 2; "x86" in l -> 3; else -> 4 } }
+            return z.entries().toList().map { it.name }.filter { isInnerApk(it) }.sortedBy { rank(it) }
+        }
+    }
+
+    /**
+     * Split bundle: copies every entry, replaces [entryName] inside the APK [innerName] with
+     * [newData], and re-signs EVERY APK in the bundle with this device's key. Android only
+     * installs splits that all share one signer.
+     */
+    fun buildSignedBundle(
+        context: Context,
+        bundle: File,
+        innerName: String,
+        entryName: String,
+        newData: File,
+        outBundle: File,
+        progress: (String) -> Unit
+    ) {
+        outBundle.delete()
+        val tmpIn = File(context.cacheDir, "bundle_in.apk")
+        val tmpOut = File(context.cacheDir, "bundle_out.apk")
+        try {
+            ZipFile(bundle).use { zf ->
+                ZipArchiveOutputStream(outBundle).use { zos ->
+                    val all = Collections.list(zf.entries)
+                    val total = all.count { isInnerApk(it.name) }; var done = 0
+                    for (e in all) {
+                        if (isInnerApk(e.name)) {
+                            done++
+                            progress("Signing ${e.name.substringAfterLast('/')} ($done/$total)...")
+                            zf.getInputStream(e).use { i -> tmpIn.outputStream().use { o -> i.copyTo(o) } }
+                            if (e.name == innerName) buildSignedApk(context, tmpIn, entryName, newData, tmpOut, progress)
+                            else buildSignedApk(context, tmpIn, null, null, tmpOut) { }
+                            zos.putArchiveEntry(ZipArchiveEntry(e.name))
+                            tmpOut.inputStream().use { it.copyTo(zos) }
+                            zos.closeArchiveEntry()
+                        } else {
+                            val ne = ZipArchiveEntry(e)
+                            ne.setExtraFields(arrayOf<ZipExtraField>())
+                            zf.getRawInputStream(e).use { zos.addRawArchiveEntry(ne, it) }
+                        }
+                    }
+                }
+            }
+        } finally { tmpIn.delete(); tmpOut.delete() }
     }
 }

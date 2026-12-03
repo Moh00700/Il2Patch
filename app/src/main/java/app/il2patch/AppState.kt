@@ -9,6 +9,8 @@ object AppState {
     var srcName: String = ""
     var apkFile: File? = null
     var apkEntry: String? = null
+    var bundleFile: File? = null   // .apks/.xapk/.apkm copy, when a split bundle is loaded
+    var bundleInner: String? = null // the APK inside the bundle that holds libil2cpp.so
     var patcher: Patcher? = null
     var elf: ElfInfo? = null
     var info: String = ""

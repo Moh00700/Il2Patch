@@ -1793,7 +1793,7 @@ class MainActivity : AppCompatActivity() {
         historyPill.setOnClickListener {
             val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
             if (h.isEmpty()) toast("No searches yet")
-            else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear", null).show()
+            else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 10; renderSuggestions() }.setNegativeButton("Clear") { _, _ -> prefs.edit().remove("search_history").apply(); toast("Search history cleared") }.show()
         }
         val filtersCard = card(groupView, categoryView, filterView, historyLabel, historyPill)
         showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
@@ -1840,11 +1840,15 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {
                 filterField.edit.removeCallbacks(filterDebounce)
                 filterField.edit.postDelayed(filterDebounce, 150)
-                val q = s?.toString()?.trim() ?: ""; if (q.length >= 2) { val h = ((prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() } - q); prefs.edit().putString("search_history", (listOf(q) + h).take(10).joinToString("|||")).apply() }
             }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
+        // Search history: save a search only when it is finished (keyboard Done, or leaving
+        // the box), not on every key press, so "ge", "get", "getg" are not all stored.
+        filterField.edit.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        filterField.edit.setOnEditorActionListener { _, _, _ -> saveSearchHistory(); false }
+        filterField.edit.setOnFocusChangeListener { _, focused -> if (!focused) saveSearchHistory() }
         renderSuggestions(); refreshRecent()
         return pg
     }
@@ -1926,6 +1930,11 @@ class MainActivity : AppCompatActivity() {
         val patchedMark = if (key in patchedKeys) hintSuccess("✓ Patched this session") else null // 11. patched marker
         return if (patchedMark != null) card(top, classV, methodV, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
         else card(top, classV, methodV, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), actions)
+    }
+    private fun saveSearchHistory() {
+        val q = filterField.text.trim(); if (q.length < 2) return
+        val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() && it != q }
+        prefs.edit().putString("search_history", (listOf(q) + h).take(10).joinToString("|||")).apply()
     }
     private fun refreshGroupVisibilityPublic() { /* groups are painted in findPage; kept for clarity */ }
     private fun refreshCatChipLabels() {
@@ -2349,7 +2358,7 @@ class MainActivity : AppCompatActivity() {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""; st.metaFile?.delete(); st.metaFile = null; st.metaName = ""
             filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() }
             prefs.edit().remove("last_meta_path").remove("last_meta_name").apply()
-            File(cacheDir, "input.apk").delete(); File(cacheDir, "signed.apk").delete()
+            File(cacheDir, "input.apk").delete(); File(cacheDir, "signed.apk").delete(); File(cacheDir, "input.bundle").delete(); st.bundleFile = null; st.bundleInner = null
             ui { metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."; sumText.text = summaryLine(); dumpSummary.text = ""; renderSuggestions(); refreshFilesInfo() }
             setStatus("Cache cleared."); toast("Cache cleared")
         }
@@ -2421,9 +2430,11 @@ class MainActivity : AppCompatActivity() {
                 bg {
                     try {
                         val signed = File(cacheDir, "signed.apk")
-                        ApkTools.buildSignedApk(this, inApk, entry, work, signed) { setStatus(it) }
+                        val bundle = st.bundleFile; val inner = st.bundleInner
+                        if (bundle != null && inner != null) ApkTools.buildSignedBundle(this, bundle, inner, entry, work, signed) { setStatus(it) }
+                        else ApkTools.buildSignedApk(this, inApk, entry, work, signed) { setStatus(it) }
                         (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { o -> FileInputStream(signed).use { i -> copyStream(i, o, "Writing APK") } }
-                        signed.delete(); setStatus("Patched APK saved."); log("Patched APK written. Uninstall the original app, then install this one."); toast("Patched APK saved. Uninstall the original first.")
+                        signed.delete(); setStatus("Patched APK saved."); log(if (st.bundleFile != null) "Patched bundle written. Uninstall the original app, then install it with a split-APK installer (e.g. SAI)." else "Patched APK written. Uninstall the original app, then install this one."); toast("Patched APK saved. Uninstall the original first.")
                     } finally { PatchService.stop(this) }
                 }
             }
@@ -2520,7 +2531,13 @@ class MainActivity : AppCompatActivity() {
             ui { dumpSummary.text = ""; sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }
             val name = queryName(uri); st.srcUri = uri; st.srcName = name; st.patcher = null
             prefs.edit().putString("last_uri", uri.toString()).putString("last_name", name).apply() // 12. remember last game
-            if (name.lowercase().endsWith(".apk")) {
+            val lname = name.lowercase()
+            if (lname.endsWith(".apks") || lname.endsWith(".xapk") || lname.endsWith(".apkm")) {
+                val bf = File(cacheDir, "input.bundle")
+                (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(bf).use { o -> copyStream(i, o, "Copying bundle") } }
+                autoPickFromBundle(bf)
+            } else if (lname.endsWith(".apk")) {
+                st.bundleFile = null; st.bundleInner = null
                 val f = File(cacheDir, "input.apk")
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Copying APK") } }
                 st.apkFile = f; st.apkEntry = null
@@ -2531,11 +2548,45 @@ class MainActivity : AppCompatActivity() {
                 // that matters. It only still appears if the APK has no libil2cpp.so.
                 autoPickFromApk(f)
             } else {
-                st.apkFile = null; st.apkEntry = null
+                st.apkFile = null; st.apkEntry = null; st.bundleFile = null; st.bundleInner = null
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Loading") } }
                 finishLoad(name)
             }
         }
+    }
+    // Split bundle (.apks / .xapk / .apkm): libil2cpp.so usually sits in a config split
+    // (e.g. split_config.arm64_v8a.apk) while global-metadata.dat sits in base.apk.
+    // Find both, then continue as a normal APK load. Runs inside loadSource's bg{}.
+    private fun autoPickFromBundle(bundle: File) {
+        val inners = try { ApkTools.listInnerApks(bundle) } catch (e: Exception) { ui { toast("Could not read this bundle: ${e.message}") }; return }
+        if (inners.isEmpty()) { ui { toast("No APK files found inside this bundle") }; return }
+        val inApk = File(cacheDir, "input.apk"); val probe = File(cacheDir, "probe.apk")
+        var libInner: String? = null; var metaFile: File? = null
+        try {
+            for (n in inners) {
+                if (libInner != null && metaFile != null) break
+                java.util.zip.ZipFile(bundle).use { z ->
+                    val e = z.getEntry(n) ?: return@use
+                    z.getInputStream(e).use { i -> FileOutputStream(probe).use { o -> copyStream(i, o, "Scanning ${n.substringAfterLast('/')}") } }
+                }
+                if (metaFile == null) {
+                    val m = try { extractMetaFromApk(probe) } catch (_: Exception) { null }
+                    if (m != null && isValidMetadata(m)) metaFile = m
+                }
+                if (libInner == null && ApkTools.listCandidates(probe).any { it.endsWith("libil2cpp.so") }) {
+                    probe.copyTo(inApk, true); libInner = n
+                }
+            }
+        } catch (e: Exception) { ui { toast("Could not scan this bundle: ${e.message}") }; return }
+        finally { probe.delete() }
+        if (libInner == null) { ui { toast("No libil2cpp.so found in this bundle") }; setStatus("No libil2cpp.so found."); return }
+        st.bundleFile = bundle; st.bundleInner = libInner; st.apkFile = inApk; st.apkEntry = null
+        if (metaFile != null) {
+            val old = st.metaFile; if (old != null && old != metaFile) old.delete()
+            st.metaFile = metaFile; st.metaName = "global-metadata.dat (from ${st.srcName})"
+            prefs.edit().putString("last_meta_path", metaFile.absolutePath).putString("last_meta_name", st.metaName).apply()
+        }
+        autoPickFromApk(inApk)
     }
     // APK import, no picking: find libil2cpp.so, preferring arm64-v8a, extract it
     // to work, and pull global-metadata.dat out of the same APK — so one APK
@@ -2790,7 +2841,9 @@ class MainActivity : AppCompatActivity() {
     }
     private fun buildApk() {
         if (st.patcher == null || st.apkFile == null || st.apkEntry == null) return toast("Open an .apk and pick a file inside it first")
-        createDoc(REQ_BUILD_APK, "application/vnd.android.package-archive", st.srcName.removeSuffix(".apk") + "_patched.apk")
+        val bundleExt = listOf(".apks", ".xapk", ".apkm").firstOrNull { st.srcName.lowercase().endsWith(it) }
+        if (st.bundleFile != null && bundleExt != null) createDoc(REQ_BUILD_APK, "application/octet-stream", st.srcName.dropLast(bundleExt.length) + "_patched" + bundleExt)
+        else createDoc(REQ_BUILD_APK, "application/vnd.android.package-archive", st.srcName.removeSuffix(".apk") + "_patched.apk")
     }
     private fun saveText() { createDoc(REQ_SAVE_PATCHES, "text/plain", "patches.txt") }
 }
