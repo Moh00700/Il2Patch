@@ -1,4 +1,4 @@
-package com.example.il2patch
+package app.il2patch
 
 object Hex {
     /** Parses "1F 20 03 D5", "0x1F2003D5", "1f,20,03,d5". Returns null if it is not pure hex. */

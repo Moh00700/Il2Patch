@@ -1,4 +1,4 @@
-package com.example.il2patch
+package app.il2patch
 
 import android.net.Uri
 import java.io.File

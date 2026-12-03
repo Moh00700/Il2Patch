@@ -1,4 +1,4 @@
-package com.example.il2patch
+package app.il2patch
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -61,7 +61,7 @@ import java.io.OutputStream
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.nio.ByteBuffer
-import com.example.il2patch.ui.theme.Il2PatchTheme
+import app.il2patch.ui.theme.Il2PatchTheme
 
 class MainActivity : AppCompatActivity() {
     companion object {

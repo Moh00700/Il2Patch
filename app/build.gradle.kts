@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.il2patch"
+    namespace = "app.il2patch"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.il2patch"
+        applicationId = "app.il2patch"
         minSdk = 26
         targetSdk = 34
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1

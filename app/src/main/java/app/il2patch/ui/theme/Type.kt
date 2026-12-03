@@ -1,4 +1,4 @@
-package com.example.il2patch.ui.theme
+package app.il2patch.ui.theme
 
 import android.content.Context
 import android.graphics.Typeface

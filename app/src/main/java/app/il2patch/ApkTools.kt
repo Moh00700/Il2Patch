@@ -1,4 +1,4 @@
-package com.example.il2patch
+package app.il2patch
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec

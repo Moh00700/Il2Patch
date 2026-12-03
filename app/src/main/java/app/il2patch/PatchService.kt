@@ -1,4 +1,4 @@
-package com.example.il2patch
+package app.il2patch
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -47,9 +47,9 @@ class PatchService : Service() {
         private const val NOTIFICATION_ID = 1001
 
         // Actions
-        const val ACTION_START = "com.example.il2patch.ACTION_START"
-        const val ACTION_PROGRESS = "com.example.il2patch.ACTION_PROGRESS"
-        const val ACTION_STOP = "com.example.il2patch.ACTION_STOP"
+        const val ACTION_START = "app.il2patch.ACTION_START"
+        const val ACTION_PROGRESS = "app.il2patch.ACTION_PROGRESS"
+        const val ACTION_STOP = "app.il2patch.ACTION_STOP"
 
         // Extras
         const val EXTRA_JOB = "job"

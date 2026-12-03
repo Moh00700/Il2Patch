@@ -282,7 +282,7 @@ If the game uses `Math.Max(0, gems - amount)` or a setter in another class, the 
 ## 🛠️ For Developers
 
 ```
-app/src/main/java/com/example/il2patch/
+app/src/main/java/app/il2patch/
 ├── MainActivity.kt     # All UI — 5 tabs, Material You, cards, colours, fonts
 ├── Hints.kt            # Name-based suggestions, 20 categories
 ├── Asm.kt              # ARM64/ARM32 assembler, flip add/sub, Deep Scan

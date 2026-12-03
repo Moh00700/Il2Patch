@@ -1,4 +1,4 @@
-package com.example.il2patch
+package app.il2patch
 
 import java.io.File
 import java.io.RandomAccessFile

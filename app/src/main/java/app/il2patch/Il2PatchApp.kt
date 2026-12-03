@@ -1,4 +1,4 @@
-package com.example.il2patch
+package app.il2patch
 
 import android.app.Application
 import android.content.Context

@@ -1,4 +1,4 @@
-package com.example.il2patch
+package app.il2patch
 
 /**
  * 💎 Hints.kt — Name-based suggestions
