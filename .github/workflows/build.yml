@@ -25,7 +25,7 @@ jobs:
           gradle-version: 8.7
 
       - name: Build release APK (unsigned)
-        run: gradle assembleRelease -x genKeystore --stacktrace
+        run: gradle assembleRelease --stacktrace
         env:
           VERSION_NAME: 1.0.${{ github.run_number }}
           VERSION_CODE: ${{ github.run_number }}

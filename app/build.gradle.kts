@@ -48,29 +48,3 @@ dependencies {
     // Copies APK entries without recompressing them
     implementation("org.apache.commons:commons-compress:1.26.2")
 }
-
-// The app signs patched APKs with a key bundled as an asset. It is generated automatically
-// on the first build if it does not exist (needs keytool, which ships with the JDK).
-val genKeystore by tasks.registering {
-    val ks = layout.projectDirectory.file("src/main/assets/il2patch.p12").asFile
-    outputs.file(ks)
-    onlyIf { !ks.exists() }
-    doLast {
-        ks.parentFile.mkdirs()
-        val keytool = File(System.getProperty("java.home"), "bin/keytool").absolutePath
-        project.exec {
-            commandLine(
-                keytool, "-J-Dkeystore.pkcs12.legacy",
-                "-genkeypair", "-alias", "il2patch",
-                "-keyalg", "RSA", "-keysize", "2048", "-validity", "36500",
-                "-storetype", "PKCS12", "-keystore", ks.absolutePath,
-                "-storepass", "il2patch", "-keypass", "il2patch",
-                "-dname", "CN=Il2Patch"
-            )
-        }
-    }
-}
-
-tasks.matching { it.name == "preBuild" }.configureEach {
-    dependsOn(genKeystore)
-}

@@ -1,23 +1,58 @@
 package com.example.il2patch
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import com.android.apksig.ApkSigner
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.archivers.zip.ZipExtraField
 import org.apache.commons.compress.archivers.zip.ZipFile
 import java.io.File
+import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import java.util.Collections
+import java.util.Date
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
+import javax.security.auth.x500.X500Principal
 
 object ApkTools {
-    private const val KS_ASSET = "il2patch.p12"
-    private const val KS_ALIAS = "il2patch"
-    private val KS_PASS = "il2patch".toCharArray()
+    private const val KS_ALIAS = "il2patch_patch_key"
+
+    /**
+     * Returns this install's own signing key, creating it in Android Keystore on first use.
+     * The private key never leaves the device. It is lost if Il2Patch is uninstalled
+     * or its data is cleared.
+     */
+    @Synchronized
+    private fun signingKey(): Pair<PrivateKey, X509Certificate> {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!ks.containsAlias(KS_ALIAS)) {
+            val spec = KeyGenParameterSpec.Builder(KS_ALIAS, KeyProperties.PURPOSE_SIGN)
+                .setKeySize(2048)
+                // SHA-1 is needed for v1 signatures of APKs with a very old minSdk
+                .setDigests(
+                    KeyProperties.DIGEST_SHA1,
+                    KeyProperties.DIGEST_SHA256,
+                    KeyProperties.DIGEST_SHA512
+                )
+                .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
+                .setCertificateSubject(X500Principal("CN=Il2Patch"))
+                .setCertificateNotBefore(Date(0L))
+                .setCertificateNotAfter(Date(4102444800000L)) // year 2100
+                .build()
+            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore").run {
+                initialize(spec)
+                generateKeyPair()
+            }
+        }
+        val key = ks.getKey(KS_ALIAS, null) as PrivateKey
+        val cert = ks.getCertificate(KS_ALIAS) as X509Certificate
+        return key to cert
+    }
 
     /** Native libraries and il2cpp metadata inside an APK, il2cpp files first. */
     fun listCandidates(apk: File): List<String> {
@@ -34,7 +69,7 @@ object ApkTools {
     /**
      * Copies every entry of [inApk] unchanged (compressed data is copied raw, not recompressed),
      * replaces [entryName] with [newData], keeps stored entries aligned (4096 for .so),
-     * then signs the result with v1+v2+v3 using the bundled key.
+     * then signs the result with v1+v2+v3 using this device's own key.
      */
     fun buildSignedApk(
         context: Context,
@@ -91,10 +126,7 @@ object ApkTools {
         }
 
         progress("Signing APK...")
-        val ks = KeyStore.getInstance("PKCS12")
-        context.assets.open(KS_ASSET).use { ks.load(it, KS_PASS) }
-        val key = ks.getKey(KS_ALIAS, KS_PASS) as PrivateKey
-        val cert = ks.getCertificate(KS_ALIAS) as X509Certificate
+        val (key, cert) = signingKey()
         val signer = ApkSigner.SignerConfig.Builder("il2patch", key, listOf(cert)).build()
         ApkSigner.Builder(listOf(signer))
             .setInputApk(unsigned)
