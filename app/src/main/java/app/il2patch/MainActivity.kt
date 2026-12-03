@@ -1711,6 +1711,11 @@ class MainActivity : AppCompatActivity() {
             title("💾  Backup"),
             subtitle("Auto-backup saved on load. Last 5 kept in the app folder. Restore picks a date — a bad patch never loses your game."),
             row(btn("Restore", 2) { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
+        // Patches go into a working copy; these buttons write it out.
+        val outputCard = card(
+            title("📦  Save patched file"),
+            subtitle("Opened an APK: tap Build patched APK. Opened a .so: tap Save a copy."),
+            row(btn("Build patched APK", 2) { buildApk() }, btn("Save a copy", 1) { saveCopy() }))
         // 3. Patch history — every patch this session, each with its own Undo.
         historyList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val historyCard = card(
@@ -1725,7 +1730,7 @@ class MainActivity : AppCompatActivity() {
         val startViews = mutableListOf<View>()
         startViews.add(importHint)
         if (continueCard != null) startViews.add(continueCard)
-        startViews.addAll(listOf(libRow, metaRow, undoRow, undoAllRow, infoCard, backupCard, historyCard))
+        startViews.addAll(listOf(libRow, metaRow, undoRow, undoAllRow, infoCard, outputCard, backupCard, historyCard))
         return page(*startViews.toTypedArray())
     }
 
@@ -2412,10 +2417,12 @@ class MainActivity : AppCompatActivity() {
                 val inApk = st.apkFile; val entry = st.apkEntry; if (inApk == null || entry == null) return
                 PatchService.start(this, PatchService.JOB_BUILD_APK, "Building patched APK...")
                 bg {
-                    val signed = File(cacheDir, "signed.apk")
-                    ApkTools.buildSignedApk(this, inApk, entry, work, signed) { setStatus(it) }
-                    (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { o -> FileInputStream(signed).use { i -> copyStream(i, o, "Writing APK") } }
-                    signed.delete(); PatchService.stop(this); setStatus("Patched APK saved."); log("Patched APK written. Uninstall the original app, then install this one."); toast("Patched APK saved. Uninstall the original first.")
+                    try {
+                        val signed = File(cacheDir, "signed.apk")
+                        ApkTools.buildSignedApk(this, inApk, entry, work, signed) { setStatus(it) }
+                        (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { o -> FileInputStream(signed).use { i -> copyStream(i, o, "Writing APK") } }
+                        signed.delete(); setStatus("Patched APK saved."); log("Patched APK written. Uninstall the original app, then install this one."); toast("Patched APK saved. Uninstall the original first.")
+                    } finally { PatchService.stop(this) }
                 }
             }
             REQ_LOAD_PATCHES -> bg {
