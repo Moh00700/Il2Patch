@@ -24,52 +24,32 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Find Termux keystore
-        run: |
-          ls -la
-          ls -la .github/workflows/keystore/ || true
-          if [ -f keystore/release.keystore ]; then
-            KEYSTORE_FILE=keystore/release.keystore
-          elif [ -f .github/workflows/keystore/release.keystore ]; then
-            KEYSTORE_FILE=.github/workflows/keystore/release.keystore
-          else
-            echo "ERROR: release.keystore NOT FOUND in either location"
-            exit 1
-          fi
-          echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> $GITHUB_ENV
-          echo "Using keystore: $KEYSTORE_FILE"
-          ls -lh "$KEYSTORE_FILE"
-          # app/build.gradle.kts has a genKeystore task that generates a FRESH keypair
-          # on every run if it can't find a keystore — that fresh key is why a new
-          # APK won't install over the old one. Copy the committed keystore to
-          # every path it could be looking for, so it finds ours instead.
-          mkdir -p keystore app
-          cp "$KEYSTORE_FILE" keystore/release.keystore
-          cp "$KEYSTORE_FILE" release.keystore
-          cp "$KEYSTORE_FILE" app/release.keystore
-          cp "$KEYSTORE_FILE" app/keystore.jks
-          cp "$KEYSTORE_FILE" keystore.jks
-          ls -lh keystore/release.keystore release.keystore app/release.keystore
-
       - name: Build release APK (unsigned)
         run: gradle assembleRelease -x genKeystore --stacktrace
         env:
           VERSION_NAME: 1.0.${{ github.run_number }}
           VERSION_CODE: ${{ github.run_number }}
 
-      - name: Sign APK with Termux keystore
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          echo "Keystore for this step: $KEYSTORE_FILE"
+          set -euo pipefail
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS; do
+            [ -n "${!v}" ] || { echo "ERROR: secret $v is not set"; exit 1; }
+          done
+          KS="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$KS"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
           UNSIGNED=app/build/outputs/apk/release/app-release-unsigned.apk
-          if [ ! -f "$UNSIGNED" ]; then
-            UNSIGNED=app/build/outputs/apk/release/app-release.apk
-          fi
-          echo "Signing: $UNSIGNED with $KEYSTORE_FILE"
-          ls -lh "$UNSIGNED"
-          APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -n 1)
-          echo "apksigner: $APKSIGNER"
-          "$APKSIGNER" sign             --ks "$KEYSTORE_FILE"             --ks-pass pass:android             --key-pass pass:android             --ks-key-alias androiddebugkey             --out Il2Patch-v1.0.${{ github.run_number }}.apk             "$UNSIGNED"
-          "$APKSIGNER" verify --verbose Il2Patch-v1.0.${{ github.run_number }}.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          OUT="Il2Patch-v1.0.${{ github.run_number }}.apk"
+          "$APKSIGNER" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --out "$OUT" "$UNSIGNED"
+          "$APKSIGNER" verify --verbose --print-certs "$OUT"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
