@@ -995,8 +995,10 @@ class MainActivity : AppCompatActivity() {
     private fun undoHistoryEntry(e: HistEntry) {
         val p = st.patcher ?: return toast("Open a file first")
         bg {
-            p.write(e.off, e.old); writeThrough(e.off, e.old)
-            val ji = p.journal.indexOfLast { it.off == e.off }; if (ji >= 0) p.journal.removeAt(ji)
+            p.write(e.off, e.old)
+            // Only touch the original file if this patch was written to it.
+            val ji = p.journal.indexOfLast { it.off == e.off }
+            if (ji >= 0) { if (p.journal[ji].through) writeThrough(e.off, e.old); p.journal.removeAt(ji) }
             history.remove(e)
             ui { refreshHistory(); renderSuggestions() }
             setStatus("Undid ${e.label}"); toast("Undid ${e.label}")
@@ -2513,7 +2515,9 @@ class MainActivity : AppCompatActivity() {
     private fun loadSource(uri: Uri) {
         bg {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
-            ui { dumpSummary.text = ""; sumText.text = summaryLine(); renderSuggestions(); refreshHint() }
+            // New file: drop the previous game's undo history so it can't be written into this one.
+            history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
+            ui { dumpSummary.text = ""; sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }
             val name = queryName(uri); st.srcUri = uri; st.srcName = name; st.patcher = null
             prefs.edit().putString("last_uri", uri.toString()).putString("last_name", name).apply() // 12. remember last game
             if (name.lowercase().endsWith(".apk")) {
@@ -2611,7 +2615,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyOne(p: Patcher, off: Long, data: ByteArray, auto: Boolean, label: String = "Patch"): ByteArray {
         val old = p.read(off, data.size)
         if (old.contentEquals(data)) { toast("Already applied: $label"); return old }
-        p.write(off, data); p.journal.add(Patcher.Rec(off, old, data))
+        p.write(off, data); p.journal.add(Patcher.Rec(off, old, data, auto))
         if (auto) writeThrough(off, data)
         recordHistory(HistEntry(off, old, data, label)) // 3. history + 8. last patch for Compare
         return old
@@ -2764,7 +2768,7 @@ class MainActivity : AppCompatActivity() {
             var n = if (all) p.journal.size else minOf(1, p.journal.size)
             if (n == 0) { toast("Nothing to undo"); return@bg }
             val total = n
-            while (n > 0) { val r = p.journal.removeAt(p.journal.size - 1); p.write(r.off, r.old); writeThrough(r.off, r.old); n-- }
+            while (n > 0) { val r = p.journal.removeAt(p.journal.size - 1); p.write(r.off, r.old); if (r.through) writeThrough(r.off, r.old); n-- }
             if (all) history.clear() else if (history.isNotEmpty()) history.removeAt(history.size - 1)
             ui { refreshHistory() }
             log("Undid $total change(s)"); setStatus("${p.journal.size} change(s) this session")

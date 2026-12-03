@@ -111,7 +111,7 @@ class ElfInfo(val is64: Boolean, val machine: Int, val segments: List<Segment>) 
 
 /** Reads, writes and searches the local working copy. Keeps an undo journal. */
 class Patcher(val file: File) {
-    class Rec(val off: Long, val old: ByteArray, val new: ByteArray)
+    class Rec(val off: Long, val old: ByteArray, val new: ByteArray, val through: Boolean = false)
 
     val journal = ArrayList<Rec>()
 
