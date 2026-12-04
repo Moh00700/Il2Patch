@@ -47,4 +47,7 @@ dependencies {
     implementation("com.android.tools.build:apksig:8.5.2")
     // Copies APK entries without recompressing them
     implementation("org.apache.commons:commons-compress:1.26.2")
+
+    // Unit tests (pure JVM: assembler, patcher, patch-list parser)
+    testImplementation("junit:junit:4.13.2")
 }
