@@ -1,5 +1,7 @@
 ## Il2Patch — What's new
 
+- FIXED: Backups now keep only the newest 3 and never store the same file twice, even when it was opened from different files. Backups list is shorter and has a Delete all button
+
 - NEW: After Build patched APK you can tap Install or Share right away
 
 - NEW: Backups button lets you restore or delete each saved backup and shows how much space they use

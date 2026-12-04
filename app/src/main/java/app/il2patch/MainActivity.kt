@@ -928,27 +928,34 @@ class MainActivity : AppCompatActivity() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, text)); toast("Copied: $text")
     }
-    // 1. Auto-backup: timestamped, last 5 per file, in filesDir/backups/
+    // 1. Auto-backup: timestamped, newest 3 overall, identical content stored once, in filesDir/backups/
     private fun backupDir(): File = File(filesDir, "backups").apply { mkdirs() }
     private fun backupOriginal() {
         try {
             val name = (st.srcName.ifEmpty { "libil2cpp.so" }).replace(Regex("[^A-Za-z0-9._-]"), "_")
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())
             val sha = sha256(work)
-            // Same bytes as the newest backup of this file? Reuse it instead of storing a duplicate.
-            val newest = backupDir().listFiles()?.filter { it.name.endsWith("__$name.bak") }?.maxByOrNull { it.name }
-            if (newest != null && newest.exists() && prefs.getString("bak_sha_$name", null) == sha) { backupFile = newest; return }
+            val all = backupDir().listFiles()?.filter { it.name.endsWith(".bak") } ?: emptyList()
+            // Same bytes as ANY existing backup (whatever the source file was called)? Reuse it, store nothing new.
+            val same = all.filter { prefs.getString("bak_sha_" + it.name, null) == sha }.maxByOrNull { it.name }
+            if (same != null) { backupFile = same; prefs.edit().putString("orig_sha", sha).putString("orig_name", name).apply(); return }
             val b = File(backupDir(), "${stamp}__$name.bak")
             FileInputStream(work).use { i -> FileOutputStream(b).use { o -> copyStream(i, o, "Backing up original") } }
             backupFile = b
-            prefs.edit().putString("orig_sha", sha).putString("orig_name", name).putString("bak_sha_$name", sha).apply()
-            backupDir().listFiles()?.filter { it.name.endsWith("__$name.bak") }?.sortedBy { it.name }?.dropLast(5)?.forEach { it.delete() }
+            prefs.edit().putString("orig_sha", sha).putString("orig_name", name).putString("bak_sha_" + b.name, sha).apply()
+            // Keep only the newest 3 backups overall (each is a full copy, often 70+ MB).
+            val keep = (all + b).sortedByDescending { it.name }
+            keep.drop(3).forEach { old -> old.delete(); prefs.edit().remove("bak_sha_" + old.name).apply() }
         } catch (e: Exception) { log("Backup failed: $e") }
     }
     private fun restoreBackup() {
         val list = backupDir().listFiles()?.filter { it.name.endsWith(".bak") }?.sortedByDescending { it.name } ?: emptyList()
         if (list.isEmpty()) return toast("No backup yet — load a file first")
-        val labels = list.map { it.name.removeSuffix(".bak") + "  (${it.length() / 1024} KB)" }.toTypedArray()
+        val labels = list.map { f ->
+            val stamp = f.name.substringBefore("__").replace('_', ' ').replace(Regex("(\\d\\d)-(\\d\\d)-(\\d\\d)$"), "$1:$2")
+            val nm = f.name.substringAfter("__").removeSuffix(".bak").let { if (it.length > 30) it.take(14) + "…" + it.takeLast(14) else it }
+            "$stamp\n$nm  (${f.length() / (1024 * 1024)} MB)"
+        }.toTypedArray()
         val totalMb = list.sumOf { it.length() } / (1024 * 1024)
         MaterialAlertDialogBuilder(this).setTitle("Backups — $totalMb MB used")
             .setItems(labels) { _, i ->
@@ -959,6 +966,11 @@ class MainActivity : AppCompatActivity() {
                         if (f.delete()) { toast("Backup deleted"); if (backupFile == f) backupFile = null } else toast("Could not delete it")
                     }
                     .setNeutralButton("Cancel", null).show()
+            }
+            .setNeutralButton("Delete all") { _, _ ->
+                MaterialAlertDialogBuilder(this).setTitle("Delete all backups?").setMessage("This frees $totalMb MB. Restore will no longer be possible until you load a file again.")
+                    .setPositiveButton("Delete all") { _, _ -> list.forEach { it.delete() }; backupFile = null; toast("All backups deleted") }
+                    .setNegativeButton("Cancel", null).show()
             }
             .setNegativeButton("Close", null).show()
     }
@@ -1727,7 +1739,7 @@ class MainActivity : AppCompatActivity() {
         // 1. Auto-backup — pristine copy made the moment the file loaded.
         val backupCard = card(
             title("💾  Backup"),
-            subtitle("Auto-backup saved on load. Last 5 kept in the app folder. Restore picks a date — a bad patch never loses your game."),
+            subtitle("Auto-backup saved on load. Newest 3 kept in the app folder. Restore picks a date — a bad patch never loses your game."),
             row(btn("Backups", 2) { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
         // Patches go into a working copy; these buttons write it out.
         val outputCard = card(
@@ -2362,7 +2374,7 @@ class MainActivity : AppCompatActivity() {
             card(title("Clear cache"), subtitle("Clears metadata + APK copies"),
                 btn("Clear cache", 2) { clearCache() }),
             label("ABOUT", cPrimary()),
-            card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: last 5 kept, in the app folder"),
+            card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: newest 3 kept, in the app folder"),
                 btn("GitHub: Moh00700/Il2Patch", 1) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(4),
                 btn("What's new", 2) { showChangelog(force = true) },
                 btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(4),
