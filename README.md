@@ -200,6 +200,10 @@ app/src/main/java/app/il2patch/
 
 ---
 
+## License
+
+All rights reserved, see [LICENSE](LICENSE). You may use the released app for personal use. Copying or redistributing the source code needs written permission.
+
 ## Legal
 
 Use this only on **offline, single-player games you own**, to modify **your own copy**, for **your own use**.
