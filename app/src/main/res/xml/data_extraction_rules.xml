@@ -9,6 +9,7 @@
         <exclude domain="file" path="patched" />
         <exclude domain="file" path="cache" />
         <exclude domain="file" path="logs" />
+        <exclude domain="file" path="backups" />
     </cloud-backup>
     <device-transfer>
         <!-- Include first — the exclude below must sit inside an included path. -->

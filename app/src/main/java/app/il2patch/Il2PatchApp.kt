@@ -115,9 +115,9 @@ class Il2PatchApp : Application() {
             // re-create it when the user opens a file again.
             // We do NOT delete the user's open file, only our temp copy.
             // App just launched, so nothing is open yet — any stale work.bin is safe to delete.
-            val staleWork = File(cacheDir, "work.bin")
-            if (staleWork.exists()) {
-                staleWork.delete()
+            // Leftover temp APKs from an interrupted build/import (cache only — the working copy lives in filesDir and is not touched).
+            for (n in listOf("input.apk", "input.bundle", "signed.apk", "probe.apk", "unsigned.apk", "bundle_in.apk", "bundle_out.apk")) {
+                File(cacheDir, n).let { if (it.exists()) it.delete() }
             }
             // Old metadata copies older than 7 days
             val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000

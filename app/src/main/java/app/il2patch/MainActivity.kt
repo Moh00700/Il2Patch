@@ -934,10 +934,14 @@ class MainActivity : AppCompatActivity() {
         try {
             val name = (st.srcName.ifEmpty { "libil2cpp.so" }).replace(Regex("[^A-Za-z0-9._-]"), "_")
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+            val sha = sha256(work)
+            // Same bytes as the newest backup of this file? Reuse it instead of storing a duplicate.
+            val newest = backupDir().listFiles()?.filter { it.name.endsWith("__$name.bak") }?.maxByOrNull { it.name }
+            if (newest != null && newest.exists() && prefs.getString("bak_sha_$name", null) == sha) { backupFile = newest; return }
             val b = File(backupDir(), "${stamp}__$name.bak")
             FileInputStream(work).use { i -> FileOutputStream(b).use { o -> copyStream(i, o, "Backing up original") } }
             backupFile = b
-            prefs.edit().putString("orig_sha", sha256(work)).putString("orig_name", name).apply()
+            prefs.edit().putString("orig_sha", sha).putString("orig_name", name).putString("bak_sha_$name", sha).apply()
             backupDir().listFiles()?.filter { it.name.endsWith("__$name.bak") }?.sortedBy { it.name }?.dropLast(5)?.forEach { it.delete() }
         } catch (e: Exception) { log("Backup failed: $e") }
     }
@@ -945,9 +949,18 @@ class MainActivity : AppCompatActivity() {
         val list = backupDir().listFiles()?.filter { it.name.endsWith(".bak") }?.sortedByDescending { it.name } ?: emptyList()
         if (list.isEmpty()) return toast("No backup yet — load a file first")
         val labels = list.map { it.name.removeSuffix(".bak") + "  (${it.length() / 1024} KB)" }.toTypedArray()
-        MaterialAlertDialogBuilder(this).setTitle("Restore original — pick a backup")
-            .setItems(labels) { _, i -> restoreBackupFile(list[i]) }
-            .setNegativeButton("Cancel", null).show()
+        val totalMb = list.sumOf { it.length() } / (1024 * 1024)
+        MaterialAlertDialogBuilder(this).setTitle("Backups — $totalMb MB used")
+            .setItems(labels) { _, i ->
+                val f = list[i]
+                MaterialAlertDialogBuilder(this).setTitle(f.name.removeSuffix(".bak"))
+                    .setPositiveButton("Restore") { _, _ -> if (st.patcher == null) toast("Open a file first, then restore") else restoreBackupFile(f) }
+                    .setNegativeButton("Delete") { _, _ ->
+                        if (f.delete()) { toast("Backup deleted"); if (backupFile == f) backupFile = null } else toast("Could not delete it")
+                    }
+                    .setNeutralButton("Cancel", null).show()
+            }
+            .setNegativeButton("Close", null).show()
     }
     private fun restoreBackupFile(b: File) {
         bg {
@@ -1715,7 +1728,7 @@ class MainActivity : AppCompatActivity() {
         val backupCard = card(
             title("💾  Backup"),
             subtitle("Auto-backup saved on load. Last 5 kept in the app folder. Restore picks a date — a bad patch never loses your game."),
-            row(btn("Restore", 2) { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
+            row(btn("Backups", 2) { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
         // Patches go into a working copy; these buttons write it out.
         val outputCard = card(
             title("📦  Save patched file"),
@@ -2363,7 +2376,7 @@ class MainActivity : AppCompatActivity() {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""; st.metaFile?.delete(); st.metaFile = null; st.metaName = ""
             filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() }
             prefs.edit().remove("last_meta_path").remove("last_meta_name").apply()
-            File(cacheDir, "input.apk").delete(); File(cacheDir, "signed.apk").delete(); File(cacheDir, "input.bundle").delete(); st.bundleFile = null; st.bundleInner = null
+            File(cacheDir, "input.apk").delete(); File(cacheDir, "signed.apk").delete(); File(cacheDir, "input.bundle").delete(); for (n in listOf("probe.apk", "unsigned.apk", "bundle_in.apk", "bundle_out.apk")) File(cacheDir, n).delete(); st.bundleFile = null; st.bundleInner = null
             ui { metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."; sumText.text = summaryLine(); dumpSummary.text = ""; renderSuggestions(); refreshFilesInfo() }
             setStatus("Cache cleared."); toast("Cache cleared")
         }
@@ -2439,7 +2452,7 @@ class MainActivity : AppCompatActivity() {
                         if (bundle != null && inner != null) ApkTools.buildSignedBundle(this, bundle, inner, entry, work, signed) { setStatus(it) }
                         else ApkTools.buildSignedApk(this, inApk, entry, work, signed) { setStatus(it) }
                         (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { o -> FileInputStream(signed).use { i -> copyStream(i, o, "Writing APK") } }
-                        signed.delete(); setStatus("Patched APK saved."); log(if (st.bundleFile != null) "Patched bundle written. Uninstall the original app, then install it with a split-APK installer (e.g. SAI)." else "Patched APK written. Uninstall the original app, then install this one."); toast("Patched APK saved. Uninstall the original first.")
+                        signed.delete(); ui { showBuiltDialog(uri, st.bundleFile != null) }; setStatus("Patched APK saved."); log(if (st.bundleFile != null) "Patched bundle written. Uninstall the original app, then install it with a split-APK installer (e.g. SAI)." else "Patched APK written. Uninstall the original app, then install this one."); toast("Patched APK saved. Uninstall the original first.")
                     } finally { PatchService.stop(this) }
                 }
             }
@@ -2849,6 +2862,24 @@ class MainActivity : AppCompatActivity() {
         val bundleExt = listOf(".apks", ".xapk", ".apkm").firstOrNull { st.srcName.lowercase().endsWith(it) }
         if (st.bundleFile != null && bundleExt != null) createDoc(REQ_BUILD_APK, "application/octet-stream", st.srcName.dropLast(bundleExt.length) + "_patched" + bundleExt)
         else createDoc(REQ_BUILD_APK, "application/vnd.android.package-archive", st.srcName.removeSuffix(".apk") + "_patched.apk")
+    }
+    // After Build patched APK: offer Install (single APK) and Share straight away.
+    private fun showBuiltDialog(uri: Uri, isBundle: Boolean) {
+        val b = MaterialAlertDialogBuilder(this).setTitle(if (isBundle) "Patched bundle saved" else "Patched APK saved")
+            .setMessage(if (isBundle) "Install it with a split-APK installer such as SAI. Uninstall the original game first (the signature differs)."
+                        else "Uninstall the original game first (the signature differs), then tap Install.")
+            .setNegativeButton("Done", null)
+            .setNeutralButton("Share") { _, _ ->
+                try {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share patched file"))
+                } catch (e: Exception) { toast("Could not share: ${e.message}") }
+            }
+        if (!isBundle) b.setPositiveButton("Install") { _, _ ->
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (e: Exception) { toast("Could not start the installer — open the saved file from your Files app") }
+        }
+        b.show()
     }
     private fun saveText() { createDoc(REQ_SAVE_PATCHES, "text/plain", "patches.txt") }
 }
