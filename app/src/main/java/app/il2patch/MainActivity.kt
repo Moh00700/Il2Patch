@@ -86,6 +86,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progress: LinearProgressIndicator
     private lateinit var statusText: TextView
     private lateinit var nav: BottomNavigationView
+    private lateinit var selBar: LinearLayout     // floating "N selected — Patch / Clear" bar on Find
+    private lateinit var selBarText: TextView
     private lateinit var pages: List<View>
     private val navIds = listOf(R.id.nav_start, R.id.nav_find, R.id.nav_patch, R.id.nav_settings)
     private var curPage = 0
@@ -1549,6 +1551,17 @@ class MainActivity : AppCompatActivity() {
         val frame = FrameLayout(this)
         pages.forEach { frame.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // Floating bar: appears on Find while suggestions are ticked, so you never scroll to the bottom to patch them.
+        selBarText = tv("", MR.style.TextAppearance_Material3_TitleSmall).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()) }
+        selBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(8), dp(12), dp(8)); visibility = View.GONE; elevation = dp(8).toFloat()
+            background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(32).toFloat(); setStroke(dp(1), cPrimary()) }
+            addView(selBarText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(compactBtn("Clear") { selectedKeys.clear(); renderSuggestions() })
+            addView(btn("Patch", 0) { patchSelected() }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginStart = dp(8) })
+        }
+        frame.addView(selBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(12)) })
         // Floating pill bottom nav (Obtainium / Morphe style): floats above content,
         // rounded 32dp, soft shadow. Selected tab gets indigo pill highlight via theme.
         nav = BottomNavigationView(this).apply {
@@ -1616,6 +1629,7 @@ class MainActivity : AppCompatActivity() {
             else { p.animate().cancel(); p.visibility = View.GONE }
         }
         if (nav.selectedItemId != navIds[i]) nav.selectedItemId = navIds[i]
+        updateSelBar()
     }
     private fun goPatch(seg: Int) { go(2); selectSeg(seg) }
     private fun showSeg(i: Int) {
@@ -1700,17 +1714,18 @@ class MainActivity : AppCompatActivity() {
         // before the user taps Continue. Restoring here made Files Info show the metadata
         // as loaded even though the .so was not loaded yet. Metadata is restored only
         // on Continue tap and in finishLoad(), after a file is actually loaded.
-        val metaSub = if (st.metaName.isEmpty()) "Game metadata file" else st.metaName
+        val metaSub = if (st.metaName.isEmpty()) "Game metadata file" else "\u2713 " + st.metaName
         // Mockup subtitles: short + honest. File name replaces the subtitle once picked.
-        val libSub = if (st.srcName.isEmpty()) "Native code library" else st.srcName
+        val libSub = if (st.srcName.isEmpty()) "Native code library" else "\u2713 " + st.srcName
         val libRow = mockupRow("⟨/⟩", "libil2cpp.so", libSub, "Import") { pickFile() }
         // Was "Metadata / Edit" — now the real file name + Import button
         val metaRow = mockupRow("≣", "global-metadata.dat", metaSub, "Import") { pickMeta() }
-        // Undo last change STAYS on Start — only the Write-each-change switch moved to Settings.
-        val undoRow = morpheRow("↩", "Undo last change", "Revert to previous state", "Undo", 0xFFB3261E.toInt(), 0xFF0D9488.toInt()) { undo(false) }
-        // Undo all: its OWN card under Undo last change (not a small button under the file info anymore)
-        val undoAllRow = morpheRow("↺", "Undo all changes", "Revert every patch this session", "Undo all", 0xFFB3261E.toInt(), 0xFF7F1D1D.toInt()) { undo(true) }
-        // ONE card under Undo all changes: Files Info, structured, in load order.
+        // ONE Undo card: last change or everything (replaces the two big cards).
+        val undoCard = card(
+            title("Undo"),
+            subtitle("Revert the last patch, or every patch of this session."),
+            row(btn("Undo last", 1) { undo(false) }, btn("Undo all", 3) { undo(true) }).top(12))
+        // Files Info sits right under the two import rows, structured, in load order.
         filesInfoStatus = tv("", MR.style.TextAppearance_Material3_BodyLarge).apply {
             typeface = fontBodyMedium(); setTextColor(cOnVariant().toInt()); setPadding(dp(8), 0, 0, 0)
         }
@@ -1731,25 +1746,25 @@ class MainActivity : AppCompatActivity() {
             .replace('_', ' ').trim().ifEmpty { "last game" }
         val metaLine = if (!prefs.getString("last_meta_name", null).isNullOrEmpty()) "Metadata: ✓ saved" else "Metadata: not saved yet — import it after Continue"
         val continueCard = if (st.patcher == null && !lastUri.isNullOrEmpty()) card(
-            title("🕘  Continue with last game?"),
+            title("Continue with last game?"),
             subtitle("Pick up where you left off:\n$shortGame\n$metaLine").apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END },
             btn("Continue", 2) {
                 try { restoreLastMetadata(); loadSource(Uri.parse(lastUri)) } catch (e: Exception) { toast("That file is gone — pick it again") }
             }) else null
         // 1. Auto-backup — pristine copy made the moment the file loaded.
         val backupCard = card(
-            title("💾  Backup"),
+            title("Backup"),
             subtitle("Auto-backup saved on load. Newest 3 kept in the app folder. Restore picks a date — a bad patch never loses your game."),
             row(btn("Backups", 2) { restoreBackup() }, btn("Verify all", 2) { verifyAllPatches() }))
         // Patches go into a working copy; these buttons write it out.
         val outputCard = card(
-            title("📦  Save patched file"),
+            title("Save patched file"),
             subtitle("Opened an APK: tap Build patched APK. Opened a .so: tap Save a copy."),
             row(btn("Build patched APK", 2) { buildApk() }, btn("Save a copy", 1) { saveCopy() }))
         // 3. Patch history — every patch this session, each with its own Undo.
         historyList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val historyCard = card(
-            title("📜  Patch history"),
+            title("Patch history"),
             subtitle("Every patch this session. Undo just one, without touching the rest."),
             historyList.top(4),
             btn("Clear history", 2) { history.clear(); refreshHistory() }.top(4).also { clearHistoryBtn = it })
@@ -1760,7 +1775,7 @@ class MainActivity : AppCompatActivity() {
         val startViews = mutableListOf<View>()
         startViews.add(importHint)
         if (continueCard != null) startViews.add(continueCard)
-        startViews.addAll(listOf(libRow, metaRow, undoRow, undoAllRow, infoCard, outputCard, backupCard, historyCard))
+        startViews.addAll(listOf(libRow, metaRow, infoCard, outputCard, undoCard, backupCard, historyCard))
         return page(*startViews.toTypedArray())
     }
 
@@ -1785,7 +1800,7 @@ class MainActivity : AppCompatActivity() {
         }
         techDetailsBtn = techBtn!!
         val run = card(
-            title("🔍  Analyse"),
+            title("Analyse"),
             subtitle("Finds the methods that control gems, coins, ads, premium and more. Names are hints — always test in-game."),
             row(btn("Analyse", 0) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
             techBtn!!.top(8), dumpSummary.top(8))
@@ -1814,8 +1829,8 @@ class MainActivity : AppCompatActivity() {
         val historyLabel = TextView(this).apply { text = "SEARCH HISTORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
         val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
         historyPill.background = GradientDrawable().apply { setColor(0xFF404040.toInt()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF5A5A5A.toInt()) }
-        historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56))
-        val historyPillLabel = TextView(this).apply { text = "🕘  Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+        historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(48))
+        val historyPillLabel = TextView(this).apply { text = "Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
         val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
         historyPill.addView(historyPillLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); historyPill.addView(historyChev)
         historyPill.setOnClickListener {
@@ -1823,7 +1838,7 @@ class MainActivity : AppCompatActivity() {
             if (h.isEmpty()) toast("No searches yet")
             else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 25; renderSuggestions() }.setNegativeButton("Clear") { _, _ -> prefs.edit().remove("search_history").apply(); toast("Search history cleared") }.show()
         }
-        val filtersCard = card(groupView, categoryView, filterView, historyLabel, historyPill)
+        val filtersCard = card(groupView, categoryView, filterView, historyPill.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) })
         showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
         // Search box: the explanation now lives ABOVE the box as its label, replacing
         // the old "SEARCH SUGGESTIONS" label — no helper text under the box anymore,
@@ -1837,32 +1852,32 @@ class MainActivity : AppCompatActivity() {
         patchSelectedBtn = btn("Patch selected", 2) { patchSelected() }
         recentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val exp = card(
-            title("📤  Export"),
+            title("Export"),
             subtitle("Save results as JSON so you can share them, compare two versions of a game, or keep a backup of what you found."),
             row(btn("Suggestions", 2) { exportSuggestions() }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything", 2) { exportJson() }.apply { maxLines = 1 }))
         // Option 9 (Search-first) - exactly like the demo: SEARCH on top, then labelled
         // GROUP / CATEGORY / FILTER rows, then a SHOWING line. Nothing else moved.
         val pg = page(
-            label("🔍  1  SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
+            label("SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
             // "2 FIX" header removed — it was a stray label with no FIX content under
             // it. GROUP / CATEGORY / FILTER stay exactly as they were.
-            filtersCard,
             // Label above the box = the explanation itself (not uppercased — label()
             // would force "SEARCH INSIDE THE CARDS BELOW..." into caps). Same
             // padding as the other section labels, normal sentence case.
-            tv("🔎  Search inside the cards below — Class, Method, RVA, category, return type, e.g. QuestBoard, getGems, 225C6E0, Ads. Leave empty to see everything.", MR.style.TextAppearance_Material3_BodyMedium).apply {
+            tv("Search class, method, RVA, category or return type, e.g. getGems, 225C6E0, Ads. Leave empty to see everything.", MR.style.TextAppearance_Material3_BodyMedium).apply {
                 typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(dp(4), dp(16), 0, dp(6)); setLineSpacing(0f, 1.25f)
             }.top(8),
             filterField.asView(),
+            filtersCard.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) },
             showingText,
             emptyText, sugList.top(0), moreBtn.top(4),
             patchSelectedBtn.top(4),
             btn("Patch all in a category", 2) { patchAllInCategory() }.top(4).also { patchAllBtn = it },
             btn("Add shown to Batch list", 2) { sendToBatch() }.top(8).also { addBatchBtn = it },
-            label("🕘  RECENTLY PATCHED", cPrimary()),
+            label("RECENTLY PATCHED", cPrimary()),
             card(title("Recently patched"), subtitle("Tap Use to fill one in again in Patch."),
                 recentList.top(4)),
-            label("📤  EXPORT", cPrimary()), exp
+            label("EXPORT", cPrimary()), exp
         )
         filterField.edit.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
@@ -1987,7 +2002,13 @@ class MainActivity : AppCompatActivity() {
         if (::groupHelperText.isInitialized) groupHelperText.text = if (selectedGroup == "All") "All groups — includes Unlocks & Timers." else "Group: $selectedGroup — ${groupCats().size} categories."
         if (::categoryHelperText.isInitialized) categoryHelperText.text = "${groupCats().size} categories in this group • tick one or several • Favorites is always available."
     }
+    private fun updateSelBar() {
+        if (!::selBar.isInitialized) return
+        selBarText.text = "${selectedKeys.size} selected"
+        selBar.visibility = if (selectedKeys.isNotEmpty() && curPage == 1) View.VISIBLE else View.GONE
+    }
     private fun refreshPatchSelectedBtn() {
+        updateSelBar()
         if (!::patchSelectedBtn.isInitialized) return
         patchSelectedBtn.text = if (selectedKeys.isEmpty()) "Patch selected" else "Patch selected (${selectedKeys.size})"
     }
@@ -2341,15 +2362,15 @@ class MainActivity : AppCompatActivity() {
         // Analysing: no switches left — Unity/System is always loaded under the
         // System category, and void functions are never suggested.
         return page(
-            label("🎨  APPEARANCE", cPrimary()),
+            label("APPEARANCE", cPrimary()),
             card(title("Theme"), subtitle("How Il2Patch looks"),
                 row(themeBtn("System", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM),
                     themeBtn("Dark", AppCompatDelegate.MODE_NIGHT_YES),
                     themeBtn("Light", AppCompatDelegate.MODE_NIGHT_NO))),
-            label("🎯  DEFAULTS", cPrimary()),
+            label("DEFAULTS", cPrimary()),
             card(title("Patch defaults"), subtitle("These are used when Find / Patch open."),
                 rva, dry),
-            label("✨  EFFECTS", cPrimary()),
+            label("EFFECTS", cPrimary()),
             // Diamonds, Coins and Gems — ONE row: label left, toggle right, nothing stacked.
             // Switch has no text of its own (the label IS the text), so the whole row fits.
             card(LinearLayout(this).apply {
