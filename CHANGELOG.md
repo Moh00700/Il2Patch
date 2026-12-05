@@ -1,5 +1,9 @@
 ## Il2Patch — What's new
 
+- FIXED: Screen flicker on all tabs: the shrinking header was removed
+
+- IMPROVED: The Patch list box scrolls inside itself, and the About buttons have spacing between them
+
 - FIXED: Files Info shows only the file name (libil2cpp.so), not the folder path inside the APK
 
 - IMPROVED: Start: the long import explanation at the top is now a short tip under the import rows

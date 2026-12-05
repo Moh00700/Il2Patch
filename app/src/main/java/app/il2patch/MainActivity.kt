@@ -1463,37 +1463,6 @@ class MainActivity : AppCompatActivity() {
     }
     private fun isNightNow(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    // Header shrinks (smaller logo/title, no tagline) while a long page is scrolled, and grows back at the top.
-    private var hdrOuter: LinearLayout? = null
-    private var hdrIl2: TextView? = null
-    private var hdrPatch: TextView? = null
-    private var hdrLogo: View? = null
-    private var hdrTagline: View? = null
-    private var hdrCompact = false
-    private fun paintIl2() {
-        val t = hdrIl2 ?: return
-        t.paint.shader = android.graphics.LinearGradient(0f, 0f, t.width.toFloat().coerceAtLeast(1f), 0f,
-            intArrayOf(0xFFE9D5FF.toInt(), 0xFFC4B5FD.toInt(), 0xFFA78BFA.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
-        t.invalidate()
-    }
-    private fun setHeaderCompact(c: Boolean) {
-        val o = hdrOuter ?: return
-        if (hdrCompact == c) return
-        hdrCompact = c
-        hdrTagline?.visibility = if (c) View.GONE else View.VISIBLE
-        o.setPadding(dp(20), dp(if (c) 6 else 16), dp(20), dp(if (c) 4 else 8))
-        val ts = if (c) 24f else 34f
-        hdrIl2?.textSize = ts; hdrPatch?.textSize = ts
-        hdrLogo?.let { lg -> (lg.layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.width = dp(if (c) 32 else 44); lp.height = dp(if (c) 32 else 44); lg.layoutParams = lp } }
-        hdrIl2?.post { paintIl2() }
-    }
-    // Hysteresis (collapse past 80dp, expand under 12dp) and only on pages that stay long after collapsing, so it never flickers.
-    private fun onPageScroll(sv: ScrollView, y: Int) {
-        val child = sv.getChildAt(0) ?: return
-        val overflow = child.height - sv.height
-        if (!hdrCompact && y > dp(80) && overflow > dp(240)) setHeaderCompact(true)
-        else if (hdrCompact && y < dp(12)) setHeaderCompact(false)
-    }
     private fun header(): View {
         // MORPHE style: big plain title at top-left, NO logo+title row.
         // "Il" in blue-teal like Morphe's "M", rest white/dark. Subtitle small grey below.
@@ -1547,7 +1516,6 @@ class MainActivity : AppCompatActivity() {
         col.addView(titleRow)
         val tagline = hint("Patch offline single-player games you own.", cOnVariant()).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
         col.addView(tagline)
-        hdrOuter = outer; hdrIl2 = il2Part; hdrPatch = patchPart; hdrLogo = logoView; hdrTagline = tagline
         row.addView(col, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         // Demo has NO top-right buttons — Find/Settings live in the bottom nav
         outer.addView(row)
@@ -1584,7 +1552,6 @@ class MainActivity : AppCompatActivity() {
         val frame = FrameLayout(this)
         pages.forEach { frame.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        pages.forEach { p -> (p as? ScrollView)?.setOnScrollChangeListener { v, _, y, _, _ -> onPageScroll(v as ScrollView, y) } }
         // Floating bar: appears on Find while suggestions are ticked, so you never scroll to the bottom to patch them.
         selBarText = tv("", MR.style.TextAppearance_Material3_TitleSmall).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()) }
         selBar = LinearLayout(this).apply {
@@ -1664,7 +1631,6 @@ class MainActivity : AppCompatActivity() {
         }
         if (nav.selectedItemId != navIds[i]) nav.selectedItemId = navIds[i]
         updateSelBar()
-        (pages[i] as? ScrollView)?.let { if (it.scrollY < dp(12)) setHeaderCompact(false) }
     }
     private fun goPatch(seg: Int) { go(2); selectSeg(seg) }
     private fun showSeg(i: Int) {
@@ -2320,6 +2286,15 @@ class MainActivity : AppCompatActivity() {
         )
         batchField = Field("Patch list", 9, true,
             "One patch per line. # = comment (ignored).")
+        // The list box scrolls on its own (fixed ~10 lines tall) so you don't have to scroll the whole page.
+        batchField.edit.apply {
+            maxLines = 10; isVerticalScrollBarEnabled = true; scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+            setOnTouchListener { v, ev ->
+                if (v.canScrollVertically(1) || v.canScrollVertically(-1)) v.parent.requestDisallowInterceptTouchEvent(true)
+                if (ev.action == android.view.MotionEvent.ACTION_UP || ev.action == android.view.MotionEvent.ACTION_CANCEL) v.parent.requestDisallowInterceptTouchEvent(false)
+                false
+            }
+        }
         dryCheck = sw("Dry run", false) // not shown any more: the Check and Apply list buttons decide; kept so saved state still restores
         batchResult = resultText()
         val list = section(
@@ -2421,9 +2396,9 @@ class MainActivity : AppCompatActivity() {
                 btn("Clear cache", 2) { clearCache() }),
             label("ABOUT", cPrimary()),
             card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: newest 3 kept, in the app folder"),
-                btn("GitHub: Moh00700/Il2Patch", 2) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(4),
-                btn("What's new", 2) { showChangelog(force = true) },
-                btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(4),
+                btn("GitHub: Moh00700/Il2Patch", 2) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(8),
+                btn("What's new", 2) { showChangelog(force = true) }.top(8),
+                btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(8),
                 hint("Checks GitHub Releases for a newer build.").top(4).also { updateStatusText = it })
         )
     }
