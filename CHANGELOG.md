@@ -12,4 +12,4 @@
 
 - IMPROVED: The header shrinks while you scroll long pages and grows back at the top, giving more room for results
 
-- IMPROVED: Falling gems are fewer, smaller and softer so text between the cards stays easy to read
+- IMPROVED: Falling gems are bigger and brighter again, with a few more diamonds, coins and gems

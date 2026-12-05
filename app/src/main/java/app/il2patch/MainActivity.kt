@@ -748,14 +748,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         // 0 = diamond (clear), 1 = coin (gold), 2 = gem purple, 3 = gem teal
-        private val palette = listOf(0xFFE8E8FF.toInt() to 45, 0xFFFFC94D.toInt() to 45, 0xFFB388FF.toInt() to 55, 0xFF5EEAD4.toInt() to 55)
+        private val palette = listOf(0xFFE8E8FF.toInt() to 95, 0xFFFFC94D.toInt() to 95, 0xFFB388FF.toInt() to 110, 0xFF5EEAD4.toInt() to 110)
         private fun spawn(initial: Boolean): Gem {
             val w = width.coerceAtLeast(1).toFloat(); val h = height.coerceAtLeast(1).toFloat()
             val (col, al) = palette[Random.nextInt(palette.size)]
             return Gem(
                 x = Random.nextFloat() * w,
                 y = if (initial) Random.nextFloat() * h else -40f,
-                size = Random.nextFloat() * 9f + 5f, // 5-14dp-ish (calmer, text stays readable)
+                size = Random.nextFloat() * 16f + 10f, // 10-26: big enough to see clearly
                 speed = Random.nextFloat() * 1.3f + 0.9f, // ~8-12s to cross screen
                 sway = Random.nextFloat() * 18f + 6f,
                 phase = Random.nextFloat() * 6.28f,
@@ -764,7 +764,7 @@ class MainActivity : AppCompatActivity() {
                 rot = Random.nextFloat() * 360f, rotSpeed = (Random.nextFloat() - 0.5f) * 1.2f
             )
         }
-        private fun ensure() { if (gems.isEmpty() && width > 0) repeat(30) { gems.add(spawn(true)) } }
+        private fun ensure() { if (gems.isEmpty() && width > 0) repeat(42) { gems.add(spawn(true)) } }
         private fun update() {
             ensure()
             val h = height.toFloat()
