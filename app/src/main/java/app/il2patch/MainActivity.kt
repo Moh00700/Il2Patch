@@ -748,14 +748,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         // 0 = diamond (clear), 1 = coin (gold), 2 = gem purple, 3 = gem teal
-        private val palette = listOf(0xFFE8E8FF.toInt() to 70, 0xFFFFC94D.toInt() to 70, 0xFFB388FF.toInt() to 80, 0xFF5EEAD4.toInt() to 80)
+        private val palette = listOf(0xFFE8E8FF.toInt() to 45, 0xFFFFC94D.toInt() to 45, 0xFFB388FF.toInt() to 55, 0xFF5EEAD4.toInt() to 55)
         private fun spawn(initial: Boolean): Gem {
             val w = width.coerceAtLeast(1).toFloat(); val h = height.coerceAtLeast(1).toFloat()
             val (col, al) = palette[Random.nextInt(palette.size)]
             return Gem(
                 x = Random.nextFloat() * w,
                 y = if (initial) Random.nextFloat() * h else -40f,
-                size = Random.nextFloat() * 12f + 6f, // 6-18dp-ish
+                size = Random.nextFloat() * 9f + 5f, // 5-14dp-ish (calmer, text stays readable)
                 speed = Random.nextFloat() * 1.3f + 0.9f, // ~8-12s to cross screen
                 sway = Random.nextFloat() * 18f + 6f,
                 phase = Random.nextFloat() * 6.28f,
@@ -764,7 +764,7 @@ class MainActivity : AppCompatActivity() {
                 rot = Random.nextFloat() * 360f, rotSpeed = (Random.nextFloat() - 0.5f) * 1.2f
             )
         }
-        private fun ensure() { if (gems.isEmpty() && width > 0) repeat(45) { gems.add(spawn(true)) } }
+        private fun ensure() { if (gems.isEmpty() && width > 0) repeat(30) { gems.add(spawn(true)) } }
         private fun update() {
             ensure()
             val h = height.toFloat()
@@ -905,7 +905,7 @@ class MainActivity : AppCompatActivity() {
         filesInfoStatus.text = if (!hasLib && !hasMeta) "No Files Loaded." else ""
         filesInfoStatus.visibility = if (!hasLib && !hasMeta) View.VISIBLE else View.GONE
         if (hasLib) {
-            val label = if (st.apkFile != null) (st.apkEntry ?: "libil2cpp.so") else st.srcName.ifEmpty { "libil2cpp.so" }
+            val label = (if (st.apkFile != null) (st.apkEntry ?: "libil2cpp.so") else st.srcName.ifEmpty { "libil2cpp.so" }).substringAfterLast('/') // file name only, no folders
             filesInfoBody.addView(filesInfoLine("Loaded $label", true))
             filesInfoBody.addView(filesInfoLine("File Size: %.2f MB".format(st.patcher!!.size() / 1048576.0), false))
             val e = st.elf
@@ -1463,6 +1463,37 @@ class MainActivity : AppCompatActivity() {
     }
     private fun isNightNow(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    // Header shrinks (smaller logo/title, no tagline) while a long page is scrolled, and grows back at the top.
+    private var hdrOuter: LinearLayout? = null
+    private var hdrIl2: TextView? = null
+    private var hdrPatch: TextView? = null
+    private var hdrLogo: View? = null
+    private var hdrTagline: View? = null
+    private var hdrCompact = false
+    private fun paintIl2() {
+        val t = hdrIl2 ?: return
+        t.paint.shader = android.graphics.LinearGradient(0f, 0f, t.width.toFloat().coerceAtLeast(1f), 0f,
+            intArrayOf(0xFFE9D5FF.toInt(), 0xFFC4B5FD.toInt(), 0xFFA78BFA.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
+        t.invalidate()
+    }
+    private fun setHeaderCompact(c: Boolean) {
+        val o = hdrOuter ?: return
+        if (hdrCompact == c) return
+        hdrCompact = c
+        hdrTagline?.visibility = if (c) View.GONE else View.VISIBLE
+        o.setPadding(dp(20), dp(if (c) 6 else 16), dp(20), dp(if (c) 4 else 8))
+        val ts = if (c) 24f else 34f
+        hdrIl2?.textSize = ts; hdrPatch?.textSize = ts
+        hdrLogo?.let { lg -> (lg.layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.width = dp(if (c) 32 else 44); lp.height = dp(if (c) 32 else 44); lg.layoutParams = lp } }
+        hdrIl2?.post { paintIl2() }
+    }
+    // Hysteresis (collapse past 80dp, expand under 12dp) and only on pages that stay long after collapsing, so it never flickers.
+    private fun onPageScroll(sv: ScrollView, y: Int) {
+        val child = sv.getChildAt(0) ?: return
+        val overflow = child.height - sv.height
+        if (!hdrCompact && y > dp(80) && overflow > dp(240)) setHeaderCompact(true)
+        else if (hdrCompact && y < dp(12)) setHeaderCompact(false)
+    }
     private fun header(): View {
         // MORPHE style: big plain title at top-left, NO logo+title row.
         // "Il" in blue-teal like Morphe's "M", rest white/dark. Subtitle small grey below.
@@ -1514,7 +1545,9 @@ class MainActivity : AppCompatActivity() {
         titleRow.addView(il2Part); titleRow.addView(patchPart)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         col.addView(titleRow)
-        col.addView(hint("Patch offline single-player games you own.", cOnVariant()).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
+        val tagline = hint("Patch offline single-player games you own.", cOnVariant()).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
+        col.addView(tagline)
+        hdrOuter = outer; hdrIl2 = il2Part; hdrPatch = patchPart; hdrLogo = logoView; hdrTagline = tagline
         row.addView(col, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         // Demo has NO top-right buttons — Find/Settings live in the bottom nav
         outer.addView(row)
@@ -1551,6 +1584,7 @@ class MainActivity : AppCompatActivity() {
         val frame = FrameLayout(this)
         pages.forEach { frame.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        pages.forEach { p -> (p as? ScrollView)?.setOnScrollChangeListener { v, _, y, _, _ -> onPageScroll(v as ScrollView, y) } }
         // Floating bar: appears on Find while suggestions are ticked, so you never scroll to the bottom to patch them.
         selBarText = tv("", MR.style.TextAppearance_Material3_TitleSmall).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()) }
         selBar = LinearLayout(this).apply {
@@ -1630,6 +1664,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (nav.selectedItemId != navIds[i]) nav.selectedItemId = navIds[i]
         updateSelBar()
+        (pages[i] as? ScrollView)?.let { if (it.scrollY < dp(12)) setHeaderCompact(false) }
     }
     private fun goPatch(seg: Int) { go(2); selectSeg(seg) }
     private fun showSeg(i: Int) {
@@ -1760,7 +1795,7 @@ class MainActivity : AppCompatActivity() {
         val outputCard = card(
             title("Save patched file"),
             subtitle("Opened an APK: tap Build patched APK. Opened a .so: tap Save a copy."),
-            row(btn("Build patched APK", 2) { buildApk() }, btn("Save a copy", 1) { saveCopy() }))
+            row(btn("Build patched APK", 2) { buildApk() }, btn("Save a copy", 2) { saveCopy() }))
         // 3. Patch history — every patch this session, each with its own Undo.
         historyList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val historyCard = card(
@@ -1769,13 +1804,11 @@ class MainActivity : AppCompatActivity() {
             historyList.top(4),
             btn("Clear history", 2) { history.clear(); refreshHistory() }.top(4).also { clearHistoryBtn = it })
         refreshHistory()
-        // Import explainer — START TAB ONLY (not in the shared header, so it does
-        // NOT show on Find / Patch / Settings). First view on Start, bold, centred.
-        val importHint = hint("You can import both files two ways:\n\u2022 From your own folder \u2014 pick the extracted libil2cpp.so and global-metadata.dat\n\u2022 Directly from the APK \u2014 pick the APK once, the app pulls libil2cpp.so and global-metadata.dat out of it automatically").apply { textSize = 14f; gravity = Gravity.START; setPadding(dp(16), dp(4), dp(16), dp(12)); typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(cOnSurface().toInt()) }
+        // Short tip right under the two import rows (was a bold 5-line block at the very top).
+        val importHint = hint("Tip: pick the game's APK (or .apks / .xapk) once and both files are found automatically. Or import the extracted libil2cpp.so and global-metadata.dat yourself.").apply { textSize = 13f; gravity = Gravity.START; setPadding(dp(8), 0, dp(8), dp(12)) }
         val startViews = mutableListOf<View>()
-        startViews.add(importHint)
         if (continueCard != null) startViews.add(continueCard)
-        startViews.addAll(listOf(libRow, metaRow, infoCard, outputCard, undoCard, backupCard, historyCard))
+        startViews.addAll(listOf(libRow, metaRow, importHint, infoCard, outputCard, undoCard, backupCard, historyCard))
         return page(*startViews.toTypedArray())
     }
 
@@ -2322,7 +2355,8 @@ class MainActivity : AppCompatActivity() {
         sections = listOf(value, bytes, list, search, compare)
         // Segment chips: separate gradient/outline chips, same as Find categories (no toggle group)
         val segRowView = singleChipRow(listOf("Value", "Bytes", "List", "Search"), segButtons, curSeg, { selectSeg(it) }, 4)
-        targetCard.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12); bottomMargin = dp(12) }
+        targetCard.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 0; bottomMargin = dp(12) }
+        (segRowView.layoutParams as? LinearLayout.LayoutParams)?.bottomMargin = dp(12) // gap between the tab chips and the first card on every segment
         val pg = page(
             segRowView, targetCard, *sections.toTypedArray())
         selectSeg(curSeg); return pg
@@ -2387,7 +2421,7 @@ class MainActivity : AppCompatActivity() {
                 btn("Clear cache", 2) { clearCache() }),
             label("ABOUT", cPrimary()),
             card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: newest 3 kept, in the app folder"),
-                btn("GitHub: Moh00700/Il2Patch", 1) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(4),
+                btn("GitHub: Moh00700/Il2Patch", 2) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(4),
                 btn("What's new", 2) { showChangelog(force = true) },
                 btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(4),
                 hint("Checks GitHub Releases for a newer build.").top(4).also { updateStatusText = it })
