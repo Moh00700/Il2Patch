@@ -2238,20 +2238,26 @@ class MainActivity : AppCompatActivity() {
     }
     private fun sendToBatch() {
         if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyse first.")
-        val sb = StringBuilder()
-        for (cat in cats) {
-            val top = filteredSuggestions(cat).take(25)
-            if (top.isEmpty()) continue
-            sb.append("# --- ").append(cat).append(" (top ").append(top.size).append(", review every line) ---\n")
-            for (s in top) {
-                sb.append("# ").append(s.cls).append('.').append(s.method).append(s.params).append("  returns ").append(s.ret).append('\n')
-                sb.append(s.batchLine()).append('\n')
+        // Exactly what the current search / Group / Category / Filter show: nothing more, nothing duplicated.
+        val list = filteredSuggestions()
+        if (list.isEmpty()) return toast("No matches. Change the filters.")
+        fun add() {
+            val sb = StringBuilder()
+            for ((cat, items) in list.groupBy { catOf(it) }) {
+                sb.append("# --- ").append(cat).append(" (").append(items.size).append(", review every line) ---\n")
+                for (s in items) {
+                    sb.append("# ").append(s.cls).append('.').append(s.method).append(s.params).append("  returns ").append(s.ret).append('\n')
+                    sb.append(s.batchLine()).append('\n')
+                }
             }
+            val old = batchField.text
+            batchField.text = old + (if (old.isEmpty()) "" else "\n") + sb
+            goPatch(2); toast("Added ${list.size} patch(es). Delete lines you do not want and tap Check first.")
         }
-        if (sb.isEmpty()) return toast("No matches. Change the filters.")
-        val old = batchField.text
-        batchField.text = old + (if (old.isEmpty()) "" else "\n") + sb
-        goPatch(2); toast("Added to the list. Delete lines you do not want and tap Check first.")
+        if (list.size > 100) MaterialAlertDialogBuilder(this).setTitle("Add ${list.size} patches?")
+            .setMessage("That is a lot. Narrow it with the search box or Category first, or add them all and delete lines you don't want.")
+            .setPositiveButton("Add all") { _, _ -> add() }.setNegativeButton("Cancel", null).show()
+        else add()
     }
     private fun exportJson() {
         if (st.dump == null) return toast("Run Analyse first")
