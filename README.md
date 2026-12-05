@@ -96,7 +96,7 @@ Edits the function at the **target address** at the top.
 |---|---|
 | **Value** | Make the function return a value (long / int / bool / float / double). Easiest, use this first. Presets can be saved, applied, exported and imported. |
 | **Bytes** | Write hex (`1F 20 03 D5`) or assembly (`mov w0, #1; ret`). **Read bytes** shows what is really at the address first. |
-| **List** | One patch per line, see below. |
+| **List** | One patch per line, see below. **Profiles…** saves, loads, exports and imports whole lists. |
 | **Search** | Find by byte pattern with `??` wildcards, useful after a game update moves the addresses. |
 
 **Patch list format** (numbers in hex):
@@ -108,14 +108,14 @@ Edits the function at the **target address** at the top.
 1A2B70: return long 10000
 find FD 7B ?? A9 +4: nop
 ```
-Turn on **Dry run** first: it only checks and changes nothing. Nothing is applied if any line fails.
+Tap **Check** first: it only tests the list and changes nothing. Then tap **Apply list**. Nothing is applied if any line fails.
 
 ### Settings
 | Setting | What it does |
 |---|---|
 | **Theme** | System / Dark / Light. |
 | **Saving** | ON = each patch is written immediately. OFF = patches wait until you save. Only affects `.so` files. APKs change only when you tap Build patched APK. |
-| **Patch defaults** | Use RVA by default, Dry run by default. |
+| **Patch defaults** | Use RVA by default. |
 | **Falling effects** | Turn the falling gems / coins animation on or off. |
 | **Clear cache** | Deletes metadata and APK copies the app keeps. Game saves are not touched. |
 | **Check for updates** | Looks for a newer release on GitHub. |

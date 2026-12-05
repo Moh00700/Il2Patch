@@ -1178,7 +1178,7 @@ class MainActivity : AppCompatActivity() {
             val names = (profileNames() + name).distinct()
             prefs.edit().putString("profile_names", names.joinToString("|||")).putString("profile::$name", patches).apply()
             batchField.text = patches; goPatch(2)
-            toast("Imported profile: $name — run Dry run first")
+            toast("Imported profile: $name — tap Check first")
         } catch (e: Exception) { toast("Could not read that profile file: ${e.message}") }
     }
     private fun saveProfile() {
@@ -1201,7 +1201,7 @@ class MainActivity : AppCompatActivity() {
             .setItems(names.toTypedArray()) { _, i ->
                 val name = names[i]
                 batchField.text = prefs.getString("profile::$name", "") ?: ""
-                goPatch(2); toast("Loaded profile: $name — run Dry run first")
+                goPatch(2); toast("Loaded profile: $name — tap Check first")
             }.setNeutralButton("Delete…") { _, _ ->
                 MaterialAlertDialogBuilder(this).setTitle("Delete a profile")
                     .setItems(names.toTypedArray()) { _, j ->
@@ -2242,7 +2242,7 @@ class MainActivity : AppCompatActivity() {
         if (sb.isEmpty()) return toast("No matches. Change the filters.")
         val old = batchField.text
         batchField.text = old + (if (old.isEmpty()) "" else "\n") + sb
-        goPatch(2); toast("Added to the list. Delete lines you do not want and use Dry run first.")
+        goPatch(2); toast("Added to the list. Delete lines you do not want and tap Check first.")
     }
     private fun exportJson() {
         if (st.dump == null) return toast("Run Analyse first")
@@ -2287,21 +2287,18 @@ class MainActivity : AppCompatActivity() {
         )
         batchField = Field("Patch list", 9, true,
             "One patch per line. # = comment (ignored).")
-        dryCheck = sw("Dry run (check only, change nothing)", prefs.getBoolean("def_dry", false))
+        dryCheck = sw("Dry run", false) // not shown any more: the Check and Apply list buttons decide; kept so saved state still restores
         batchResult = resultText()
         val list = section(
             card(
                 title("🔵  Patch list"),
                 subtitle("Patch many functions at once. Perfect for applying everything you picked in Find."),
                 hint("Format — one per line, numbers in HEX:\n1A2B3C: mov w0, #1; ret\n1A2B50: 1F 20 03 D5\n1A2B60: 00 00 80 52 => 20 00 80 52\n1A2B70: return long 10000\nfind FD 7B ?? A9 +4: nop\n# comment").apply { typeface = fontMono() },
-                batchField.asView(), dryCheck,
-                hintWarn("⚠️ ALWAYS run with Dry run ON first. If it says 0 errors, turn Dry run OFF and run again to really patch.").top(4),
-                row(btn("Run list", 2) { runBatch() }, btn("Clear", 1) { batchField.text = "" }).top(8),
-                row(btn("Load", 2) { pickText(REQ_LOAD_PATCHES) }, btn("Save", 2) { saveText() }),
-                // 7. Profiles — save this whole list under a name, load it back later.
-                row(btn("Save profile", 2) { saveProfile() }, btn("Load profile", 2) { loadProfile() }).top(4),
-                // 4. NEW: profiles as FILES — export a profile as .json to share / back up, import one back.
-                row(btn("Export profile…", 2) { exportProfile() }, btn("Import profile…", 2) { pickText(REQ_IMPORT_PROFILE) }).top(4)),
+                batchField.asView(),
+                hint("Check first: it tests every line and changes nothing. If it says 0 errors, tap Apply list. Nothing is applied if any line fails.").top(4),
+                row(btn("Check", 1) { runBatch(true) }, btn("Apply list", 0) { runBatch(false) }).top(8),
+                row(btn("Clear", 2) { batchField.text = "" }, btn("Profiles…", 2) { showProfilesMenu() }).top(4),
+                row(btn("Load .txt", 2) { pickText(REQ_LOAD_PATCHES) }, btn("Save .txt", 2) { saveText() }).top(4)),
             card(title("📋  Result"), batchResult)
         )
         patternField = Field("Bytes with ?? wildcards", 1, true,
@@ -2353,12 +2350,6 @@ class MainActivity : AppCompatActivity() {
                 if (::rvaSwitch.isInitialized) rvaSwitch.isChecked = c
             }
         }
-        val dry = sw("Dry run by default", prefs.getBoolean("def_dry", false)).apply {
-            setOnCheckedChangeListener { _, c ->
-                prefs.edit().putBoolean("def_dry", c).apply()
-                if (::dryCheck.isInitialized) dryCheck.isChecked = c
-            }
-        }
         // Analysing: no switches left — Unity/System is always loaded under the
         // System category, and void functions are never suggested.
         return page(
@@ -2369,7 +2360,7 @@ class MainActivity : AppCompatActivity() {
                     themeBtn("Light", AppCompatDelegate.MODE_NIGHT_NO))),
             label("DEFAULTS", cPrimary()),
             card(title("Patch defaults"), subtitle("These are used when Find / Patch open."),
-                rva, dry),
+                rva),
             label("EFFECTS", cPrimary()),
             // Diamonds, Coins and Gems — ONE row: label left, toggle right, nothing stacked.
             // Switch has no text of its own (the label IS the text), so the whole row fits.
@@ -2803,9 +2794,21 @@ class MainActivity : AppCompatActivity() {
             log("0x%X  return %s %s".format(off, type, valueTxt)); setStatus("${p.journal.size} change(s) this session")
         }
     }
-    private fun runBatch() {
+    // One menu instead of four profile buttons: named profiles inside the app, or as .json files.
+    private fun showProfilesMenu() {
+        val items = arrayOf("Save this list as a profile", "Load a profile", "Export a profile as a file", "Import a profile from a file")
+        MaterialAlertDialogBuilder(this).setTitle("Profiles").setItems(items) { _, i ->
+            when (i) {
+                0 -> saveProfile()
+                1 -> loadProfile()
+                2 -> exportProfile()
+                else -> pickText(REQ_IMPORT_PROFILE)
+            }
+        }.setNegativeButton("Close", null).show()
+    }
+    private fun runBatch(dry: Boolean) {
         val p = st.patcher ?: return toast("Open a file first")
-        val text = batchField.text; val rva = rvaSwitch.isChecked; val dry = dryCheck.isChecked
+        val text = batchField.text; val rva = rvaSwitch.isChecked
         val auto = autoSwitch.isChecked; val is64 = is64()
         bg {
             val out = ArrayList<String>(); var failed = 0
@@ -2834,7 +2837,7 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) { failed++; out.add("ERR line ${op.line}: ${e.message}") }
             }
             if (failed > 0) out.add("Nothing applied: $failed error(s).")
-            else if (dry) out.add("Dry run OK: ${planned.size} patch(es) would be applied.")
+            else if (dry) out.add("Check OK: ${planned.size} patch(es) would be applied. Tap Apply list to apply them.")
             else { for ((op, off) in planned) applyOne(p, off, op.new, auto, "Batch line ${op.line}"); out.add("Applied ${planned.size} patch(es)."); setStatus("${p.journal.size} change(s) this session") }
             show(batchResult, out.joinToString("\n")); log("Batch: ${out.last()}"); if (!dry) showPatchedWithUndo(planned.size)
         }
