@@ -556,14 +556,16 @@ class MainActivity : AppCompatActivity() {
             row.setOnClickListener { onTap(); rows.forEach { it() } }
             listCol.addView(row)
         }
-        addRow("All categories", { !favs && chosen.size >= groupCats().size }, { favs = false; if (chosen.size >= groupCats().size) chosen.clear() else chosen.addAll(groupCats()) })
         addRow("⭐ Favorites", { favs }, { favs = !favs; if (favs) chosen.clear() })
         groupCats().forEach { c ->
             val n = st.suggestions.count { catOf(it) == c }
             addRow("$c • $n", { !favs && c in chosen }, { favs = false; if (c in chosen) chosen.remove(c) else chosen.add(c) })
         }
-        scroll.addView(listCol); col.addView(scroll)
-        col.addView(btn("Done", 2) {
+        scroll.addView(listCol)
+        // List scrolls inside a capped height, so the Done button below is always on screen.
+        val maxListH = (resources.displayMetrics.heightPixels * 0.6f).toInt()
+        col.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, minOf((groupCats().size + 1) * dp(52), maxListH)))
+        col.addView(btn("Done", 0) {
             dlg.dismiss()
             showFavsOnly = favs
             if (favs) selectedCats.clear()
@@ -595,7 +597,8 @@ class MainActivity : AppCompatActivity() {
             row.setOnClickListener { dlg.dismiss(); onPick(item) }
             listCol.addView(row)
         }
-        scroll.addView(listCol); col.addView(scroll)
+        scroll.addView(listCol)
+        col.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, minOf(items.size * dp(52), (resources.displayMetrics.heightPixels * 0.6f).toInt())))
         dlg.setContentView(col)
         dlg.window?.let { w ->
             w.setBackgroundDrawableResource(android.R.color.transparent)
@@ -612,7 +615,7 @@ class MainActivity : AppCompatActivity() {
         val lab = TextView(this).apply { text = labelText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
         col.addView(lab)
         val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
-        pill.background = GradientDrawable().apply { setColor(0xFF404040.toInt()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF5A5A5A.toInt()) } // lighter than card, visible border — not black
+        pill.background = GradientDrawable().apply { setColor(if (isNight()) 0xFF404040.toInt() else cCardBg2()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder()) } // lighter than card, visible border — not black
         pill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56))
         val value = TextView(this).apply { text = initial; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
         val chev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
@@ -1827,8 +1830,8 @@ class MainActivity : AppCompatActivity() {
         // as Group / Category / Filter, so it reads as a fourth dropdown, not a stray button.
         val historyLabel = TextView(this).apply { text = "SEARCH HISTORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
         val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
-        historyPill.background = GradientDrawable().apply { setColor(0xFF404040.toInt()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), 0xFF5A5A5A.toInt()) }
-        historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(48))
+        historyPill.background = GradientDrawable().apply { setColor(if (isNight()) 0xFF404040.toInt() else cCardBg2()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder()) }
+        historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(8) } // sits right under the search box, same height
         val historyPillLabel = TextView(this).apply { text = "Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
         val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
         historyPill.addView(historyPillLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); historyPill.addView(historyChev)
@@ -1837,12 +1840,18 @@ class MainActivity : AppCompatActivity() {
             if (h.isEmpty()) toast("No searches yet")
             else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 25; renderSuggestions() }.setNegativeButton("Clear") { _, _ -> prefs.edit().remove("search_history").apply(); toast("Search history cleared") }.show()
         }
-        val filtersCard = card(groupView, categoryView, filterView, historyPill.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) })
+        val filtersCard = card(groupView, categoryView, filterView)
         showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
         // Search box: the explanation now lives ABOVE the box as its label, replacing
         // the old "SEARCH SUGGESTIONS" label — no helper text under the box anymore,
         // so the box sits straight above "Showing N of M". Field helper = null.
         filterField = Field("Search suggestions...", 1, false, null)
+        // Same look as the Search history / Group pills: rounded 28dp, same fill and border.
+        filterField.layout.apply {
+            setBoxCornerRadii(dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat())
+            boxBackgroundColor = if (isNight()) 0xFF404040.toInt() else cCardBg2()
+            setBoxStrokeColor(if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
+        }
         sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
         moreBtn = btn("Show more", 2) { sugLimit += 25; renderSuggestions() }
@@ -1867,6 +1876,7 @@ class MainActivity : AppCompatActivity() {
                 typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(dp(4), dp(16), 0, dp(6)); setLineSpacing(0f, 1.25f)
             }.top(8),
             filterField.asView(),
+            historyPill,
             filtersCard.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) },
             showingText,
             emptyText, sugList.top(0), moreBtn.top(4),
