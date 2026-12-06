@@ -99,6 +99,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sections: List<View>
     private var curSeg = 0
     private lateinit var filesInfoStatus: TextView // beside "Files Info:" — "No Files Loaded." when empty
+    // Import choice: ONE route at a time. APK route (top button) or folder route (libil2cpp.so / metadata rows).
+    private var apkPick = false
+    private var apkImportBtn: MaterialButton? = null
+    private var libImportBtn: MaterialButton? = null
+    private var metaImportBtn: MaterialButton? = null
+    private var closeFilesBtn: MaterialButton? = null
+    private var importNote: TextView? = null
     private lateinit var filesInfoBody: LinearLayout // rebuilt by refreshFilesInfo()
     private lateinit var autoSwitch: MaterialSwitch
     private lateinit var bytesField: Field
@@ -900,7 +907,44 @@ class MainActivity : AppCompatActivity() {
             typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else fontBody()
             setTextColor(if (bold) cOnSurface().toInt() else cOnVariant().toInt())
         }
+    private fun isPackageName(n: String): Boolean { val l = n.lowercase(); return l.endsWith(".apk") || l.endsWith(".apks") || l.endsWith(".xapk") || l.endsWith(".apkm") }
+    // APK loaded -> folder buttons off. Folder files loaded -> APK button off. "Close loaded files" switches route.
+    private fun updateImportButtons() {
+        val apkLoaded = st.apkFile != null
+        val folderLoaded = st.apkFile == null && (st.patcher != null || st.metaFile != null)
+        fun set(b: MaterialButton?, on: Boolean) { b?.isEnabled = on; b?.alpha = if (on) 1f else 0.4f }
+        set(apkImportBtn, !folderLoaded); set(libImportBtn, !apkLoaded); set(metaImportBtn, !apkLoaded)
+        closeFilesBtn?.visibility = if (apkLoaded || folderLoaded) View.VISIBLE else View.GONE
+        importNote?.let {
+            it.text = when {
+                apkLoaded -> "An APK is loaded, so the folder import is off. Tap Close loaded files to switch."
+                folderLoaded -> "Files from a folder are loaded, so the APK import is off. Tap Close loaded files to switch."
+                else -> ""
+            }
+            it.visibility = if (it.text.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+    private fun closeFiles() {
+        MaterialAlertDialogBuilder(this).setTitle("Close loaded files?")
+            .setMessage("Patches that were not saved to a file or built into an APK are lost. Your backups stay.")
+            .setPositiveButton("Close") { _, _ ->
+                bg {
+                    st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
+                    st.patcher = null; st.elf = null; st.apkFile = null; st.apkEntry = null; st.bundleFile = null; st.bundleInner = null
+                    st.srcUri = null; st.srcName = ""; st.metaFile = null; st.metaName = ""
+                    history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null; selectedKeys.clear()
+                    File(cacheDir, "input.apk").delete(); File(cacheDir, "input.bundle").delete()
+                    ui {
+                        refreshHistory(); renderSuggestions(); sumText.text = summaryLine(); dumpSummary.text = ""
+                        if (::metaText.isInitialized) metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."
+                        refreshHint(); refreshFilesInfo(); refreshPatchSelectedBtn()
+                    }
+                    setStatus("Files closed.")
+                }
+            }.setNegativeButton("Cancel", null).show()
+    }
     private fun refreshFilesInfo() {
+        updateImportButtons()
         if (!::filesInfoBody.isInitialized) return
         filesInfoBody.removeAllViews()
         val hasLib = st.patcher != null
@@ -1721,7 +1765,7 @@ class MainActivity : AppCompatActivity() {
         val metaSub = if (st.metaName.isEmpty()) "Game metadata file" else "\u2713 " + st.metaName
         // Mockup subtitles: short + honest. File name replaces the subtitle once picked.
         val libSub = if (st.srcName.isEmpty()) "Native code library" else "\u2713 " + st.srcName
-        val libRow = mockupRow("⟨/⟩", "libil2cpp.so", libSub, "Import") { pickFile() }
+        val libRow = mockupRow("⟨/⟩", "libil2cpp.so", libSub, "Import") { pickFile(false) }
         // Was "Metadata / Edit" — now the real file name + Import button
         val metaRow = mockupRow("≣", "global-metadata.dat", metaSub, "Import") { pickMeta() }
         // ONE Undo card: last change or everything (replaces the two big cards).
@@ -1774,10 +1818,25 @@ class MainActivity : AppCompatActivity() {
             btn("Clear history", 2) { history.clear(); refreshHistory() }.top(4).also { clearHistoryBtn = it })
         refreshHistory()
         // Short tip right under the two import rows (was a bold 5-line block at the very top).
-        val importHint = hint("Tip: pick the game's APK (or .apks / .xapk) once and both files are found automatically. Or import the extracted libil2cpp.so and global-metadata.dat yourself.").apply { textSize = 13f; gravity = Gravity.START; setPadding(dp(8), 0, dp(8), dp(12)) }
+        val importHint = hint("Use these two only if you already extracted libil2cpp.so and global-metadata.dat. For an APK, use the button above.").apply { textSize = 13f; gravity = Gravity.START; setPadding(dp(8), 0, dp(8), dp(12)) }
+        // Route 1: straight from the APK / bundle. Route 2 (the two rows below): loose files from a folder.
+        val apkCard = card(
+            title("Import from APK"),
+            subtitle("Pick the game's .apk, .apks, .xapk or .apkm. libil2cpp.so and global-metadata.dat are found automatically."),
+            btn("Choose APK or bundle", 0) { pickFile(true) }.top(12).also { apkImportBtn = it })
+        importNote = hint("").apply { visibility = View.GONE; setPadding(dp(8), 0, dp(8), dp(8)) }
+        closeFilesBtn = btn("Close loaded files", 2) { closeFiles() }.also { it.visibility = View.GONE; it.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) } }
+        fun firstButton(v: View): MaterialButton? {
+            if (v is MaterialButton) return v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) firstButton(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        libImportBtn = firstButton(libRow); metaImportBtn = firstButton(metaRow)
         val startViews = mutableListOf<View>()
         if (continueCard != null) startViews.add(continueCard)
-        startViews.addAll(listOf(libRow, metaRow, importHint, infoCard, outputCard, undoCard, backupCard, historyCard))
+        startViews.add(apkCard)
+        startViews.add(label("Or import extracted files", cPrimary()))
+        startViews.addAll(listOf(libRow, metaRow, importHint, importNote!!, closeFilesBtn!!, infoCard, outputCard, undoCard, backupCard, historyCard))
         return page(*startViews.toTypedArray())
     }
 
@@ -2460,7 +2519,8 @@ class MainActivity : AppCompatActivity() {
         go(b.getInt("tab", 0).coerceIn(0, 3), false)
     }
 
-    private fun pickFile() {
+    private fun pickFile(apk: Boolean = false) {
+        apkPick = apk
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
@@ -2484,6 +2544,9 @@ class MainActivity : AppCompatActivity() {
         val uri = data?.data ?: return
         when (requestCode) {
             REQ_PICK -> {
+                val pickedName = queryName(uri)
+                if (apkPick && !isPackageName(pickedName)) return toast("That is not an APK or bundle. Use the libil2cpp.so row for loose files.")
+                if (!apkPick && isPackageName(pickedName)) return toast("That is an APK. Use Import from APK at the top.")
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
                 loadSource(uri)
             }
@@ -2511,7 +2574,9 @@ class MainActivity : AppCompatActivity() {
             }
             REQ_SAVE_PATCHES -> { val t = batchField.text; bg { (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { it.write(t.toByteArray()) }; toast("Patch list saved") } }
             REQ_PICK_META -> bg {
-                val name = queryName(uri); st.dump?.close(); st.dump = null
+                val name = queryName(uri)
+                if (isPackageName(name)) return@bg toast("That is an APK. Use Import from APK at the top.")
+                st.dump?.close(); st.dump = null
                 val old = st.metaFile; val f = File(filesDir, "meta_" + System.currentTimeMillis() + ".dat")
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Loading metadata") } }
                 // FIX: picking an APK/XAPK/ZIP here used to fail the magic check, because an

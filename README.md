@@ -35,7 +35,7 @@ Unity games compiled with IL2CPP keep their game logic as native code inside `li
 
 ## Quick start
 
-1. **Start tab**: import `libil2cpp.so` (or pick the game's `.apk`, `.apks`, `.xapk` or `.apkm`). For a plain `.so`, also import `global-metadata.dat`. For an APK the metadata is found automatically.
+1. **Start tab**: tap **Import from APK** and pick the game's `.apk`, `.apks`, `.xapk` or `.apkm`. Both files are found automatically. Or, if you already extracted them, import `libil2cpp.so` and `global-metadata.dat` from a folder with the two rows below. Only one route works at a time. **Close loaded files** switches between them.
 2. **Find tab**: tap **Analyse**, then **Apply fix** on a suggestion (or **Edit** to change the value first).
 3. **Start tab, Save patched file**: for an APK tap **Build patched APK**, for a plain `.so` tap **Save a copy**.
 
@@ -56,7 +56,8 @@ After building, a dialog offers **Install** and **Share** straight away.
 ### Start
 | Item | What it does |
 |---|---|
-| **libil2cpp.so / global-metadata.dat** | Import the files. The row shows what is loaded. |
+| **Import from APK** | Pick an APK or split bundle, and both files are extracted for you. |
+| **libil2cpp.so / global-metadata.dat** | Import extracted files from a folder (not APKs). Greyed out while an APK is loaded, and the APK button is greyed out while folder files are loaded. |
 | **Undo last / Undo all** | Remove the last patch, or every patch of this session. |
 | **Files info** | Size, ELF type, SHA and whether patches are applied. |
 | **Save patched file** | **Build patched APK** (APK sources) or **Save a copy** (`.so`). |
