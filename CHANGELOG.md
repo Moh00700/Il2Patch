@@ -1,3 +1,3 @@
 ## Il2Patch — What's NEW
 
-- FIXED: Importing libil2cpp.so no longer loads old metadata by itself. The libil2cpp.so button accepts only .so files and the metadata button only .dat files
+- NEW: Clear button on Continue with last game. The metadata row on Start now shows the full file name
