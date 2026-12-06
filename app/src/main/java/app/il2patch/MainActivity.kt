@@ -934,6 +934,8 @@ class MainActivity : AppCompatActivity() {
                     st.srcUri = null; st.srcName = ""; st.metaFile = null; st.metaName = ""
                     history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null; selectedKeys.clear()
                     File(cacheDir, "input.apk").delete(); File(cacheDir, "input.bundle").delete()
+                    filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() }
+                    prefs.edit().remove("last_meta_path").remove("last_meta_name").apply() // a closed game's metadata must not come back with the next file
                     ui {
                         refreshHistory(); renderSuggestions(); sumText.text = summaryLine(); dumpSummary.text = ""
                         if (::metaText.isInitialized) metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."
@@ -2547,6 +2549,7 @@ class MainActivity : AppCompatActivity() {
                 val pickedName = queryName(uri)
                 if (apkPick && !isPackageName(pickedName)) return toast("That is not an APK or bundle. Use the libil2cpp.so row for loose files.")
                 if (!apkPick && isPackageName(pickedName)) return toast("That is an APK. Use Import from APK at the top.")
+                if (!apkPick && !pickedName.lowercase().endsWith(".so")) return toast("Pick a .so file (libil2cpp.so).")
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
                 loadSource(uri)
             }
@@ -2576,6 +2579,7 @@ class MainActivity : AppCompatActivity() {
             REQ_PICK_META -> bg {
                 val name = queryName(uri)
                 if (isPackageName(name)) return@bg toast("That is an APK. Use Import from APK at the top.")
+                if (!name.lowercase().endsWith(".dat")) return@bg toast("Pick a .dat file (global-metadata.dat).")
                 st.dump?.close(); st.dump = null
                 val old = st.metaFile; val f = File(filesDir, "meta_" + System.currentTimeMillis() + ".dat")
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Loading metadata") } }
@@ -2682,7 +2686,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 st.apkFile = null; st.apkEntry = null; st.bundleFile = null; st.bundleInner = null
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Loading") } }
-                finishLoad(name)
+                finishLoad(name, restoreMeta = false)
             }
         }
     }
@@ -2767,12 +2771,12 @@ class MainActivity : AppCompatActivity() {
             st.apkEntry = name; finishLoad("${st.srcName} > $name")
         }
     }
-    private fun finishLoad(label: String) {
+    private fun finishLoad(label: String, restoreMeta: Boolean = true) {
         backupOriginal() // 1. pristine backup BEFORE any patch can touch the file
         val p = Patcher(work); st.patcher = p
         val e = ElfInfo.parse(work); st.elf = e
         val desc = if (e == null) "Not an ELF file (raw hex editing only)" else "ELF ${e.archName()}, ${e.segments.size} loadable segments"
-        restoreLastMetadata()
+        if (restoreMeta) restoreLastMetadata() // loose .so from a folder: metadata only if YOU import it
         ui { patchResult.text = "Nothing yet."; refreshHint(); refreshFilesInfo(); if (::metaText.isInitialized && st.metaName.isNotEmpty()) metaText.text = "Metadata: ${st.metaName}" }
         setStatus("Ready: $label"); log("Loaded $label")
     }
