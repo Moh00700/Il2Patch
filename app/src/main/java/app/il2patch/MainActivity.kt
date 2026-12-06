@@ -1037,6 +1037,12 @@ class MainActivity : AppCompatActivity() {
     // Continue-with-last-game fix: the .so was remembered (last_uri) but metadata was only in
     // memory (st.metaFile). The picked metadata IS copied to filesDir/meta_*.dat, so remember
     // that copy's path + name in prefs and restore it on start / on Continue.
+    // "Continue with last game" -> Clear: forget the remembered game and its saved metadata copy.
+    private fun forgetLastGame() {
+        prefs.edit().remove("last_uri").remove("last_name").remove("last_meta_path").remove("last_meta_name").apply()
+        if (st.metaFile == null) filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() }
+        toast("Cleared")
+    }
     private fun restoreLastMetadata(): Boolean {
         if (st.metaFile != null && st.metaFile!!.exists()) return true
         val path = prefs.getString("last_meta_path", null) ?: return false
@@ -1717,10 +1723,10 @@ class MainActivity : AppCompatActivity() {
                     setColor((tint and 0x00FFFFFF) or 0x33000000)
                     cornerRadius = dp(16).toFloat()
                 }
-                setPadding(dp(10), dp(10), dp(10), dp(10))
+                setPadding(dp(8), dp(8), dp(8), dp(8))
             }
             val tV = tv(titleText, MR.style.TextAppearance_Material3_TitleMedium).apply {
-                typeface = fontTitle(); textSize = 16f
+                typeface = fontTitle(); textSize = 15f
                 // Full text, never "…": 2 lines is enough for "global-metadata.dat"
                 // to show as "global-metadata." / "dat". Truncating hid what the row is.
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE
@@ -1732,16 +1738,16 @@ class MainActivity : AppCompatActivity() {
                 alpha = 1f
             }
             val mid = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0)
+                orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(6), 0)
                 addView(tV); addView(sV)
             }
             // BOTH Import buttons identical: same gradient, same white text, same size.
             // No outline variant — the metadata Import was outline, the lib one was gradient.
             val btn = MaterialButton(this).apply {
-                text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 15.5f
+                text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14.5f
                 cornerRadius = dp(16); minimumHeight = dp(52)
                 backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText())
-                setPadding(dp(16), 0, dp(16), 0)
+                setPadding(dp(10), 0, dp(10), 0)
                 setOnClickListener { onClick() }
             }
             val row = LinearLayout(this).apply {
@@ -1795,12 +1801,16 @@ class MainActivity : AppCompatActivity() {
         val shortGame = (lastName ?: "").removeSuffix(".apk").removeSuffix(".xapk").removeSuffix(".zip")
             .replace('_', ' ').trim().ifEmpty { "last game" }
         val metaLine = if (!prefs.getString("last_meta_name", null).isNullOrEmpty()) "Metadata: ✓ saved" else "Metadata: not saved yet — import it after Continue"
+        var continueRef: View? = null
         val continueCard = if (st.patcher == null && !lastUri.isNullOrEmpty()) card(
             title("Continue with last game?"),
             subtitle("Pick up where you left off:\n$shortGame\n$metaLine").apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END },
-            btn("Continue", 2) {
-                try { restoreLastMetadata(); loadSource(Uri.parse(lastUri)) } catch (e: Exception) { toast("That file is gone — pick it again") }
-            }) else null
+            row(
+                btn("Continue", 0) {
+                    try { restoreLastMetadata(); loadSource(Uri.parse(lastUri)) } catch (e: Exception) { toast("That file is gone — pick it again") }
+                },
+                btn("Clear", 2) { forgetLastGame(); continueRef?.visibility = View.GONE }
+            ).top(8)).also { continueRef = it } else null
         // 1. Auto-backup — pristine copy made the moment the file loaded.
         val backupCard = card(
             title("Backup"),
