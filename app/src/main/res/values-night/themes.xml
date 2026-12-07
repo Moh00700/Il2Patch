@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Il2Patch — Modern theme DARK (Morphe style: near-black bg, gradient cards) -->
+    <!-- Il2Patch — Modern theme DARK (near-black bg, gradient cards) -->
     <style name="Theme.Il2Patch" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/il2_primary_dark</item>
         <item name="colorOnPrimary">@color/il2_on_surface_dark</item>

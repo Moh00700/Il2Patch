@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Il2Patch — Modern theme (Obtainium / Morphe style) LIGHT -->
+    <!-- Il2Patch — Modern theme LIGHT -->
     <!-- This is what was keeping your app looking old: old purple + grey + square shapes -->
     <style name="Theme.Il2Patch" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/il2_primary</item>

@@ -243,7 +243,7 @@ class MainActivity : AppCompatActivity() {
     // MODERN COLORS — hardcoded, NOT from themes.xml.
     // Why: themes.xml in your repo still has the OLD purple/grey. If we read from
     // MaterialColors.getColor(), the old theme wins and the app still looks old.
-    // These match Obtainium (light) / Morphe (dark) from your screenshots.
+    // Light and dark palettes.
     private fun cPrimary(): Int = if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt() // demo lavender
     private fun cOnPrimaryContainer(): Int = if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1A1A1A.toInt()
     private fun cPrimaryContainer(): Int = if (isNightNow()) 0xFF303030.toInt() else 0xFFE8E0FF.toInt() // demo card-2
@@ -253,7 +253,7 @@ class MainActivity : AppCompatActivity() {
     private fun cError(): Int = if (isNightNow()) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
     private fun cSuccess(): Int = if (isNightNow()) 0xFF4ADE80.toInt() else 0xFF1E8E5A.toInt() // green was too dark on #2B2B2B
     private fun cWarning(): Int = if (isNightNow()) 0xFFFBBF24.toInt() else 0xFFB26A00.toInt() // orange was too dark on #2B2B2B
-    // ---- Modern design system (Obtainium / Morphe style) ----
+    // ---- Design system ----
     // Light: white bg, pastel cards. Dark: near-black bg, gradient cards.
     // All cards 28dp, all buttons pill 28dp, floating pill bottom nav.
     private fun isNight(): Boolean = isNightNow()
@@ -273,7 +273,7 @@ class MainActivity : AppCompatActivity() {
         GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF2DD4BF.toInt(), 0xFF38BDF8.toInt(), 0xFF3B82F6.toInt())).apply { cornerRadius = dp(radiusDp).toFloat() }
     private fun outlineDrawable(radiusDp: Int = 14): GradientDrawable =
         GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(radiusDp).toFloat(); setStroke(dp(1), cBorder()) }
-    // Morphe-style gradient pairs for hero / suggestion cards (dark mode pops, light mode stays soft)
+    // Gradient pairs for hero / suggestion cards (dark mode pops, light mode stays soft)
     private fun heroGrad(): GradientDrawable = if (isNight())
         gradDrawable(0xFF1E3A8A.toInt(), 0xFF0D9488.toInt(), 28)
     else gradDrawable(0xFF4A44D6.toInt(), 0xFF00C2A8.toInt(), 28)
@@ -315,7 +315,7 @@ class MainActivity : AppCompatActivity() {
     private fun tv(text: CharSequence, style: Int = MR.style.TextAppearance_Material3_BodyMedium) =
         TextView(this).apply { this.text = text; setTextAppearance(style); typeface = fontBody(); setTextColor(cOnSurface().toInt()) } // default: light gray in dark mode, never theme-dark
 
-    // Morphe style: NO emoji in titles. Titles are clean text, 22sp bold.
+    // No emoji in titles. Titles are clean text, 22sp bold.
     // Emoji made every card look like a 2018 tutorial app.
     private fun cleanText(s: String): String {
         // Strip leading emoji / symbols / numbers like "📂  1 — ", "🔍  ", "1️⃣ "
@@ -345,7 +345,7 @@ class MainActivity : AppCompatActivity() {
     private fun hintWarn(t: String) = hint(t, cWarning())
     private fun hintError(t: String) = hint(t, cError())
 
-    // Explainer card — Morphe style: title + ONE line. Full text expands on tap.
+    // Explainer card: title + ONE line. Full text expands on tap.
     // Long paragraphs on every card are what made it look old.
     private fun explainer(emoji: String, titleText: String, body: String, bg: Int = cPrimaryContainer(), fg: Int = cOnPrimaryContainer()): MaterialCardView {
         val t = tv(cleanText(titleText), MR.style.TextAppearance_Material3_TitleMedium).apply {
@@ -668,58 +668,6 @@ class MainActivity : AppCompatActivity() {
         c.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) }
         return c
     }
-    // ---- Morphe-style row: horizontal, icon circle + title + 1 subtitle + pill action ----
-    // This is what makes Morphe look like Morphe: NO big card with a paragraph + button inside.
-    // Each row is ONE line of action. Tap row = do it.
-    private fun morpheRow(icon: String, titleText: String, subtitleText: String, actionText: String, gradStart: Int, gradEnd: Int, onClick: () -> Unit): MaterialCardView {
-        // Demo icon: LINE glyph (not emoji) in a tinted square — lavender tint, lavender glyph
-        val iconView = TextView(this).apply {
-            text = icon; textSize = 22f; gravity = Gravity.CENTER
-            setTextColor(0xFFC4B5FD.toInt())
-            background = GradientDrawable().apply { setColor(0x33C4B5FD.toInt()); cornerRadius = dp(16).toFloat() }
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
-        val titleV = tv(cleanText(titleText), MR.style.TextAppearance_Material3_TitleMedium).apply {
-            typeface = fontTitle(); setTextColor(cOnSurface().toInt()); textSize = 18f
-            // "Undo last change" must read in full — 2 lines, never cut to "Undo last…"
-            maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-        }
-        val subV = tv(subtitleText, MR.style.TextAppearance_Material3_BodySmall).apply {
-            // NO maxLines=1 / ellipsize here — that clipped "Revert every patch this session"
-            // to "Revert every patch this…" in the Undo all card. Subtitle wraps to 2 lines.
-            setTextColor(cOnVariant().toInt()); textSize = 13f; maxLines = 2
-        }
-        val mid = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(titleV); addView(subV)
-            setPadding(dp(12), 0, dp(8), 0)
-        }
-        val action = MaterialButton(this).apply {
-            text = actionText; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14.5f
-            cornerRadius = dp(14); minimumHeight = dp(40)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill())
-            setTextColor(primaryText())
-            setPadding(dp(16), 0, dp(16), 0)
-            setOnClickListener { onClick() }
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(iconView, LinearLayout.LayoutParams(dp(52), dp(52)))
-            addView(mid, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(action, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }
-        val c = MaterialCardView(this, null, MR.attr.materialCardViewFilledStyle)
-        c.addView(row.apply { setPadding(dp(16), dp(16), dp(16), dp(16)) })
-        c.radius = dp(24).toFloat()
-        // Demo: outlined dark card, NOT a purple gradient card
-        c.setCardBackgroundColor(cCardBg())
-        titleV.setTextColor(cOnSurface().toInt()); subV.setTextColor(cOnVariant().toInt()); subV.alpha = 1f
-        c.cardElevation = 0f; c.strokeWidth = dp(1); c.strokeColor = cBorder()
-        c.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
-        c.setOnClickListener { onClick() }
-        return c
-    }
-
     // Switches: old Material default = lavender track + WHITE thumb in dark = thumb
     // vanishes. Now: ON = lavender track + DARK thumb (dark) / dark-purple track +
     // WHITE thumb (light). OFF = grey track + mid-grey thumb, visible on both.
@@ -1519,8 +1467,7 @@ class MainActivity : AppCompatActivity() {
     private fun isNightNow(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private fun header(): View {
-        // MORPHE style: big plain title at top-left, NO logo+title row.
-        // "Il" in blue-teal like Morphe's "M", rest white/dark. Subtitle small grey below.
+        // Header: logo, then the app name, then a small grey tagline below.
         // Top-right: Search -> Find, Gear -> Settings (Log tab removed).
         // Demo header: CENTERED title + subtitle, no top-right buttons
         val outer = LinearLayout(this).apply {
@@ -1533,7 +1480,7 @@ class MainActivity : AppCompatActivity() {
         }
         // Title: "Il" coloured + "2Patch" plain — built from 2 TextViews so the gradient colour is exact
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        // Il2 = light-purple gradient (Morphe font: same sans-serif-medium bold for both parts)
+        // Il2 = light-purple gradient, same bold font for both parts
         val il2Part = tv("Il2", MR.style.TextAppearance_Material3_TitleLarge).apply {
             typeface = fontTitle(); textSize = 34f; letterSpacing = -0.02f
             // True gradient: light purple #E9D5FF -> #A78BFA, applied once width is known
@@ -1618,7 +1565,7 @@ class MainActivity : AppCompatActivity() {
             addView(btn("Patch", 0) { patchSelected() }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginStart = dp(8) })
         }
         frame.addView(selBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(12)) })
-        // Floating pill bottom nav (Obtainium / Morphe style): floats above content,
+        // Floating pill bottom nav: floats above content,
         // rounded 32dp, soft shadow. Selected tab gets indigo pill highlight via theme.
         nav = BottomNavigationView(this).apply {
             inflateMenu(R.menu.nav)
