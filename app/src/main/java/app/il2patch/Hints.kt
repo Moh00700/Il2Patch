@@ -30,7 +30,7 @@ class Suggestion(
     val note: String,
     val score: Int
 ) {
-    fun patch(): String = if (kind.isEmpty() || kind == "noop") "ret" else "return $kind $value"
+    fun patch(): String = if (kind.isEmpty()) "ret" else "return $kind $value"
     fun batchLine(): String = "%X: %s".format(rva, patch())
 
     // 🎨 Helpers so MainActivity never hard-codes colours twice
@@ -72,7 +72,6 @@ object Hints {
 
     fun emojiFor(cat: String): String = CATEGORIES[cat]?.emoji ?: "🔹"
     fun colorFor(cat: String): Int = CATEGORIES[cat]?.color ?: 0xFF5D5C72.toInt()
-    fun blurbFor(cat: String): String = CATEGORIES[cat]?.blurb ?: ""
 
     // ============================================================
     // 🔤 NAME WORD LISTS — what we look for in a function name
@@ -271,7 +270,6 @@ object Hints {
                 when {
                     op == GET && numeric -> make("Resources", kind, bigValue(r.ret, kind), "Getter: the game will read this amount.", score + 2)
                     op == CHECK && kind == "bool" -> make("Resources", "bool", if (negative) "false" else "true", "Check (enough / can afford).", score + 1)
-                    op == SPEND && kind == "void" -> make("Resources", "noop", "", "Spend: does nothing, so nothing is deducted.", score)
                     op == SPEND && kind == "bool" -> make("Resources", "bool", "true", "Spend: reports success without deducting.", score)
                     op == ADD -> make("Resources", "", "", "Adds an amount passed as an argument; prefer patching the getter.", 0)
                 }
@@ -285,7 +283,6 @@ object Hints {
                 val score = (if (mHit) 4 else 2) + (if (r.paramTypes.isEmpty()) 1 else 0)
                 val rewarded = mt.contains("rewarded") || ct.contains("rewarded")
                 when {
-                    op == SHOW && kind == "void" -> make("Ads", "noop", "", "Show/load: does nothing. Rewarded ads will not give their reward.", score + 1)
                     op == SHOW && kind == "bool" -> make("Ads", "bool", "false", "Show/load reports failure.", score + 1)
                     op == CHECK && kind == "bool" -> {
                         val positive = mt.any { it in ADS_POSITIVE }
@@ -358,7 +355,6 @@ object Hints {
                 val score = (if (mHit) 4 else 2) + (if (r.paramTypes.isEmpty()) 1 else 0)
                 val healthHit = mt.any { it in HEALTH_WORDS } || ct.any { it in HEALTH_WORDS }
                 when {
-                    op == SPEND && kind == "void" -> make("God Mode", "noop", "", "Damage / death trigger: does nothing, so it can't hurt or kill you.", score + 1)
                     op == CHECK && kind == "bool" -> make("God Mode", "bool", if (negative) "false" else "true", "Dead / down / game-over check.", score + 1)
                     op == GET && numeric && healthHit -> make("God Mode", kind, bigValue(r.ret, kind), "Getter: health / HP; always full.", score + 2)
                 }
@@ -394,7 +390,6 @@ object Hints {
                 when {
                     op == GET && numeric -> make("Weapons", kind, bigValue(r.ret, kind), "Getter: ammo / durability / item count; always full.", score + 2)
                     op == CHECK && kind == "bool" -> make("Weapons", "bool", if (negative) "false" else "true", "Has weapon / can reload / inventory check.", score + 1)
-                    op == SPEND && kind == "void" -> make("Weapons", "noop", "", "Consume ammo / item: does nothing, so nothing is consumed.", score)
                 }
             }
         }
@@ -486,7 +481,6 @@ object Hints {
                 when {
                     op == GET && numeric -> make("Bars", kind, bigValue(r.ret, kind), "Getter: energy / stamina / mana / shield; always full.", score + 2)
                     op == CHECK && kind == "bool" -> make("Bars", "bool", if (negative) "false" else "true", "Bar empty / depleted check.", score + 1)
-                    op == SPEND && kind == "void" -> make("Bars", "noop", "", "Drain bar: does nothing, so bar never drains.", score)
                 }
             }
         }

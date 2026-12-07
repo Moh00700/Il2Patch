@@ -10,7 +10,7 @@ Open the game, find the function you want, patch it, save. All on your phone.
 <a href="https://github.com/Moh00700/Il2Patch/actions/workflows/build.yml"><img src="https://github.com/Moh00700/Il2Patch/actions/workflows/build.yml/badge.svg" alt="build status"></a>
 <img src="https://img.shields.io/badge/platform-Android_8.0%2B-green?logo=android" alt="Android 8.0+">
 <img src="https://img.shields.io/badge/Kotlin-1.9.24-7F52FF?logo=kotlin" alt="Kotlin 1.9.24">
-<img src="https://img.shields.io/badge/IL2CPP_metadata-24--31_%7C_39-orange" alt="IL2CPP metadata 24-31 | 39">
+<img src="https://img.shields.io/badge/IL2CPP_metadata-24.2--31_%7C_39-orange" alt="IL2CPP metadata 24.2-31 | 39">
 
 Get the latest build from [Releases](https://github.com/Moh00700/Il2Patch/releases/latest).
 
@@ -25,11 +25,13 @@ Unity games compiled with IL2CPP keep their game logic as native code inside `li
 | You want... | Il2Patch does... |
 |---|---|
 | Infinite gems | Make `GetGems()` always return `999999` |
-| No ads | Make `ShowAd()` do nothing |
+| No ads | Make ad checks report "no ads" |
 | Free Premium | Make `IsPremium()` always return `true` |
-| God mode | Make `TakeDamage()` do nothing |
+| God mode | Make `IsDead()` always return `false` |
 
 > **Use only on offline, single-player games you own, on your own copy, for your own use.**
+>
+> Il2Patch only suggests functions that **return a value** (a number, true or false). Functions that return nothing (`void`) are skipped. Values that a game server controls cannot be changed this way.
 
 ---
 
@@ -115,11 +117,11 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 | Setting | What it does |
 |---|---|
 | **Theme** | System / Dark / Light. |
-| **Saving** | ON = each patch is written immediately. OFF = patches wait until you save. Only affects `.so` files. APKs change only when you tap Build patched APK. |
+| **Saving** | ON (default) = each patch is written **straight into the original `.so` you picked**. OFF = your original stays untouched until you tap Save a copy. Only affects `.so` files. APKs change only when you tap Build patched APK. If the file is read-only, changes stay in the app. **Backups** on the Start tab can put the original back. |
 | **Patch defaults** | Use RVA by default. |
 | **Falling effects** | Turn the falling gems / coins animation on or off. |
 | **Clear cache** | Deletes metadata and APK copies the app keeps. Game saves are not touched. |
-| **Check for updates** | Looks for a newer release on GitHub. |
+| **Check for updates** | Looks for a newer release on GitHub. This is the only thing the app uses the internet for. |
 
 ---
 
@@ -128,13 +130,13 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 | # | Category | Colour | What it finds | Example patch |
 |---|---|---|---|---|
 | 1 | 💎 **Resources** | Green | Gems, coins, gold, cash, tickets | `GetGems() → 999999` |
-| 2 | 📺 **Ads** | Orange | ShowAd, RewardedAd, Banner | `ShowAd() → does nothing` |
+| 2 | 📺 **Ads** | Orange | ShowAd, RewardedAd, Banner | `ShowAd() → false` |
 | 3 | 👑 **Premium** | Purple | IsPremium, IsVIP, HasSubscription | `IsPremium() → true` |
 | 4 | 🔓 **Unlocks** | Blue | IsUnlocked, HasSkin, HasLevel | `IsUnlocked() → true` |
 | 5 | ⏳ **Timers** | Teal | Cooldown, Regen, WaitTime | `GetCooldown() → 0` |
 | 6 | 🎓 **Tutorial** | Brown | Tutorial, Onboarding, RateUs | `ShowTutorial() → false` |
 | 7 | 🏆 **Achievements** | Gold | Achievement, Trophy, Stars | `HasAchievement() → true` |
-| 8 | ❤️ **God Mode** | Red | TakeDamage, Die, Health | `TakeDamage() → does nothing` |
+| 8 | ❤️ **God Mode** | Red | TakeDamage, Die, Health | `IsDead() → false` |
 | 9 | ⚔️ **Damage** | Dark Orange | Attack, Damage, Power | `GetDamage() → 999999` ⚠️ *Not a true multiplier — flat override* |
 | 10 | 📈 **Stats** | Violet | XP, Level, Strength, Skill | `GetXP() → 999999` |
 | 11 | 🔫 **Weapons** | Dark Red | Ammo, Weapon, Reload, Durability | `GetAmmo() → 999999` |
@@ -183,7 +185,7 @@ Il2Patch guesses from **function NAMES only**. It does NOT read the game's logic
 
 ```
 app/src/main/java/app/il2patch/
-├── MainActivity.kt   # All UI: 4 tabs, Material You, patch flow
+├── MainActivity.kt   # All UI: 4 tabs, Material 3, patch flow
 ├── Hints.kt          # Name-based suggestions, 20 categories
 ├── Asm.kt            # ARM64/ARM32 assembler
 ├── Il2CppDump.kt     # Reads global-metadata.dat + libil2cpp.so, ELF parsing
@@ -195,7 +197,7 @@ app/src/main/java/app/il2patch/
 └── Il2PatchApp.kt    # Application setup and temp-file cleanup
 ```
 
-**Build:** Android Studio > Sync > Run, or `./gradlew assembleDebug`. Min SDK 26, target SDK 34, Kotlin 1.9.24, JDK 17.
+**Build:** Android Studio > Sync > Run, or `gradle assembleDebug` with Gradle 8.7+ installed. Min SDK 26, target SDK 34, Kotlin 1.9.24, JDK 17.
 
 **Releases:** the GitHub Actions workflow builds and signs a release APK with your keystore. Add these repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`. The release tag is `v1.0.<run number>`.
 

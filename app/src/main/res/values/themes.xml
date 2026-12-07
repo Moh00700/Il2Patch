@@ -53,11 +53,4 @@
         <item name="background">@color/white</item>
         <item name="elevation">8dp</item>
     </style>
-    <style name="ThemeOverlay.Il2Patch.Tonal" parent="">
-        <item name="materialButtonStyle">@style/Widget.Il2Patch.Button.Tonal</item>
-    </style>
-    <style name="Widget.Il2Patch.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
-        <item name="cornerRadius">28dp</item>
-        <item name="android:minHeight">56dp</item>
-    </style>
 </resources>

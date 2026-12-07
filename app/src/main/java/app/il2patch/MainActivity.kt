@@ -22,7 +22,6 @@ import android.text.InputType
 import android.text.TextUtils
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -132,7 +131,6 @@ class MainActivity : AppCompatActivity() {
         "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars",
         "System" // Unity / System functions live here — always loaded, no switch
     )
-    private lateinit var filterShowingText: TextView // kept for compat — SHOWING line removed from Find
     private lateinit var filterField: Field
     private lateinit var sugList: LinearLayout
     private lateinit var emptyText: TextView
@@ -155,7 +153,6 @@ class MainActivity : AppCompatActivity() {
         "Annoyances" to listOf("Ads", "Tutorial", "Achievements"),
         "System" to listOf("System", "Save", "Settings")
     )
-    private val groupButtons = ArrayList<MaterialButton>()
     private fun hintTier(s: Suggestion): Int {
         val m = (s.cls + "." + s.method).lowercase()
         if (m.contains("save") || m.contains("verify") || m.contains("purchase") || m.contains("check") || catOf(s) == "Save" || catOf(s) == "Settings" || catOf(s) == "System") return 2 // risky
@@ -193,10 +190,6 @@ class MainActivity : AppCompatActivity() {
     private val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
     private val patchedKeys = HashSet<String>() // 11. patched-this-session markers
     private val patchedRvas = HashSet<Long>() // same, by RVA — patching from the Patch tab (by address) never added a sugKey, so New showed everything
-    private lateinit var filterAllBtn: MaterialButton
-    private lateinit var filterPatchedBtn: MaterialButton
-    private lateinit var filterNewBtn: MaterialButton
-    private lateinit var uselessBtn: MaterialButton
     // Exact Unity/System RVA set from the last Analyse (Il2CppAnalyzer.unitySystemRvas),
     // persisted in prefs so it survives rotation. PRIMARY check: a name-only check
     // cannot work — UnityEngine.GameObject has neither "unity" nor "system" in its
@@ -223,7 +216,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cancelAnalyzeBtn: MaterialButton // 3. Find: Cancel button, only visible while analyzing
     private class AnalyzeCancelled : Exception("cancelled by user") // 3. thrown from the analyze callback to stop the loop early
     private var pendingProfileExport: String? = null // 4. profile name waiting for the save-file picker
-    private lateinit var favChip: MaterialButton // Find: Favorites chip
 
     private val presets = listOf(
         "ARM64: return true" to "mov w0, #1; ret",
@@ -247,7 +239,6 @@ class MainActivity : AppCompatActivity() {
     private fun cPrimary(): Int = if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt() // demo lavender
     private fun cOnPrimaryContainer(): Int = if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1A1A1A.toInt()
     private fun cPrimaryContainer(): Int = if (isNightNow()) 0xFF303030.toInt() else 0xFFE8E0FF.toInt() // demo card-2
-    private fun cSurfaceVariant(): Int = if (isNightNow()) 0xFF3D3D3D.toInt() else 0xFFF2F0FA.toInt()
     private fun cOnSurface(): Int = if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt() // main text: light gray, lighter than #2B2B2B bg
     private fun cOnVariant(): Int = if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt() // secondary text: mid light gray
     private fun cError(): Int = if (isNightNow()) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
@@ -262,31 +253,14 @@ class MainActivity : AppCompatActivity() {
     private fun cBg(): Int = if (isNight()) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt()
     private fun cCardBg(): Int = if (isNight()) 0xFF242424.toInt() else 0xFFF2F0FA.toInt() // demo card
     private fun cCardBg2(): Int = if (isNight()) 0xFF303030.toInt() else 0xFFE8E0F5.toInt() // demo card-2
-    private fun cNavBg(): Int = if (isNight()) 0xFF242424.toInt() else 0xFFFFFFFF.toInt() // demo nav
     private fun gradDrawable(start: Int, end: Int, radiusDp: Int = 28): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(start, end)).apply { cornerRadius = dp(radiusDp).toFloat() }
     private fun pillDrawable(color: Int, radiusDp: Int = 28): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
     // Demo: hairline border #3D3D3D + demo gradient teal -> sky -> blue
     private fun cBorder(): Int = if (isNight()) 0xFF3D3D3D.toInt() else 0xFFCFCFCF.toInt() // outline must be visible on white too
-    private fun demoGradient(radiusDp: Int = 14): GradientDrawable =
-        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF2DD4BF.toInt(), 0xFF38BDF8.toInt(), 0xFF3B82F6.toInt())).apply { cornerRadius = dp(radiusDp).toFloat() }
     private fun outlineDrawable(radiusDp: Int = 14): GradientDrawable =
         GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(radiusDp).toFloat(); setStroke(dp(1), cBorder()) }
-    // Gradient pairs for hero / suggestion cards (dark mode pops, light mode stays soft)
-    private fun heroGrad(): GradientDrawable = if (isNight())
-        gradDrawable(0xFF1E3A8A.toInt(), 0xFF0D9488.toInt(), 28)
-    else gradDrawable(0xFF4A44D6.toInt(), 0xFF00C2A8.toInt(), 28)
-    private fun gradForCategory(cat: String): GradientDrawable {
-        if (!isNight()) return pillDrawable(cCardBg())
-        return when (cat) {
-            "Currency", "Spend", "Coins" -> gradDrawable(0xFF7C3A00.toInt(), 0xFF0D9488.toInt(), 24)
-            "Health", "Lives" -> gradDrawable(0xFF9F1239.toInt(), 0xFF0D9488.toInt(), 24)
-            "Damage", "Attack" -> gradDrawable(0xFFB91C1C.toInt(), 0xFF0D9488.toInt(), 24)
-            "Speed", "Movement" -> gradDrawable(0xFF1E40AF.toInt(), 0xFF0D9488.toInt(), 24)
-            else -> gradDrawable(0xFF312E81.toInt(), 0xFF0D9488.toInt(), 24)
-        }
-    }
 
     // Fonts = demo Combo 3: Space Grotesk titles, Manrope body, JetBrains Mono code.
     // Loaded by NAME so the app still builds/runs if the font files are not added yet:
@@ -305,13 +279,6 @@ class MainActivity : AppCompatActivity() {
     private fun fontBodyMedium(): Typeface = loadFont("manrope_semibold", Typeface.create("sans-serif-medium", Typeface.NORMAL))
     private fun fontMono(): Typeface = loadFont("jetbrains_mono_regular", Typeface.MONOSPACE)
 
-    // Clearer section header: emoji + title + "why it matters" line, Material You colors
-    private fun sectionHeader(emoji: String, titleText: String, why: String): View {
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(title("$emoji  $titleText"))
-        col.addView(hint(why))
-        return col
-    }
     private fun tv(text: CharSequence, style: Int = MR.style.TextAppearance_Material3_BodyMedium) =
         TextView(this).apply { this.text = text; setTextAppearance(style); typeface = fontBody(); setTextColor(cOnSurface().toInt()) } // default: light gray in dark mode, never theme-dark
 
@@ -342,38 +309,7 @@ class MainActivity : AppCompatActivity() {
         typeface = fontBody(); setTextColor(color.toInt()); setLineSpacing(0f, 1.2f)
     }
     private fun hintSuccess(t: String) = hint(t, cSuccess())
-    private fun hintWarn(t: String) = hint(t, cWarning())
-    private fun hintError(t: String) = hint(t, cError())
 
-    // Explainer card: title + ONE line. Full text expands on tap.
-    // Long paragraphs on every card are what made it look old.
-    private fun explainer(emoji: String, titleText: String, body: String, bg: Int = cPrimaryContainer(), fg: Int = cOnPrimaryContainer()): MaterialCardView {
-        val t = tv(cleanText(titleText), MR.style.TextAppearance_Material3_TitleMedium).apply {
-            typeface = fontTitle(); setTextColor(fg.toInt()); textSize = 20f
-        }
-        // Only first sentence shown by default — tap to read more
-        val short = body.substringBefore("\n").substringBefore(". ").let { if (body.contains(". ")) it + "." else it }
-        val b = tv(short, MR.style.TextAppearance_Material3_BodyMedium).apply {
-            typeface = fontBody(); setTextColor(fg.toInt()); setPadding(0, dp(4), 0, 0); setLineSpacing(0f, 1.2f); maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val more = tv("Tap to read more  ▾", MR.style.TextAppearance_Material3_BodySmall).apply {
-            setTextColor(0xFFFFFFFF.toInt()); alpha = 0.8f; setPadding(0, dp(6), 0, 0)
-        }
-        val c = card(t, b, more)
-        // Modern hero: gradient in both modes, white text always readable
-        c.background = heroGrad()
-        c.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
-        t.setTextColor(0xFFFFFFFF.toInt()); b.setTextColor(0xFFFFFFFF.toInt())
-        c.cardElevation = dp(4).toFloat()
-        var expanded = false
-        c.setOnClickListener {
-            expanded = !expanded
-            if (expanded) { b.text = body; b.maxLines = Int.MAX_VALUE; more.text = "Tap to hide  ▴" }
-            else { b.text = short; b.maxLines = 2; more.text = "Tap to read more  ▾" }
-        }
-        return c
-    }
 
     private fun <T : View> T.top(v: Int): T {
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(v) }; return this
@@ -435,23 +371,9 @@ class MainActivity : AppCompatActivity() {
         }
         return b
     }
-    // Wrap-content row: each child keeps its own width, 4dp gap between them.
-    // (row() gives every child an EQUAL share — wrong here, it would shrink "Apply fix".)
-    private fun compactRow(vararg views: View): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(8), 0, 0)
-        views.forEachIndexed { i, v ->
-            addView(v, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (i > 0) marginStart = dp(4) })
-        }
-    }
     private fun row(vararg views: View): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0)
         views.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(8) }) }
-    }
-    private fun rowAsym(main: View, side: View): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0)
-        addView(main, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(side, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
     }
     // ONE chip look everywhere: selected = demo gradient (teal -> sky -> blue),
     // unselected = transparent + hairline outline. Same painter for Find categories,
@@ -462,11 +384,6 @@ class MainActivity : AppCompatActivity() {
         b.backgroundTintList = null // NEVER let Material tint + a null background decide the colour — that was the black-chip bug
         if (selected) { b.background = pillDrawable(primaryFill(), 24); b.setTextColor(primaryText()) }
         else { b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()) }
-    }
-    // CATEGORY chips use EXACTLY the same painter as GROUP / FILTER chips:
-    // selected = filled lavender pill + dark text, unselected = outline + light text.
-    private fun paintCatChip(b: MaterialButton, selected: Boolean) {
-        paintSingleChip(b, selected)
     }
     // One row, NO scroll, NO clipping: weighted chips fill the card exactly.
     // 5 type chips: ~60dp each on a 360dp phone — "double" fits. 4 seg chips: ~77dp each.
@@ -521,13 +438,6 @@ class MainActivity : AppCompatActivity() {
     // Cats visible for the current group: All -> all 20, otherwise that group's cats.
     private fun groupCats(): List<String> = if (selectedGroup == "All") cats else chipGroups[selectedGroup] ?: cats
     private fun categoryNameOf(display: String): String = display.substringBefore(" • ").trim()
-    // Multi-select: selectedCats is the source of truth — one category, several,
-    // or all of the group. filteredSuggestions() already filters on this set, so
-    // it needs no change. Favorites is separate (showFavsOnly) and clears cats.
-    // Group change selects ALL categories of the new group (so switching group
-    // never leaves you staring at an empty list).
-    private fun firstCatDisplay(): String = categoryDisplay()
-    private fun syncSelectedCatsFromDropdowns() { /* selectedCats is maintained by the multi dialog + group change */ }
     // Closed-pill summary: "⭐ Favorites" | "All categories • N" | "Resources • 69" |
     // "Resources, Ads • 283" | "Resources + 2 more • 400"
     private fun categoryDisplay(): String {
@@ -654,7 +564,6 @@ class MainActivity : AppCompatActivity() {
         span.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, full.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         showingText.text = span
     }
-    private val chipButtons = mutableListOf<MaterialButton>()
     private fun card(vararg children: View): MaterialCardView {
         val c = MaterialCardView(this, null, MR.attr.materialCardViewFilledStyle)
         val col = LinearLayout(this).apply {
@@ -679,9 +588,6 @@ class MainActivity : AppCompatActivity() {
     }.top(4)
     private fun resultText() = tv("Nothing yet.", MR.style.TextAppearance_Material3_BodySmall).apply {
         typeface = fontMono(); textSize = 12f; setTextIsSelectable(true); setTextColor(cOnVariant().toInt())
-    }
-    private fun resultSuccess(t: String) = tv(t, MR.style.TextAppearance_Material3_BodySmall).apply {
-        typeface = fontMono(); textSize = 12f; setTextIsSelectable(true); setTextColor(cSuccess().toInt())
     }
     // ---------- FALLING GEMS — background only, ALL tabs, FULL page ----------
     // ONE GemsView lives behind the whole app (buildUi): behind header, pages,
@@ -1958,7 +1864,6 @@ class MainActivity : AppCompatActivity() {
     private fun catColor(c: String): Int = Hints.colorFor(c)
     private fun catEmoji(c: String): String = Hints.emojiFor(c)
     private fun effectText(s: Suggestion): String = when (s.kind) {
-        "noop" -> "Disabled: does nothing"
         "bool" -> "Always returns " + s.value
         else -> "Always returns " + s.value + " (" + s.kind + ")"
     }
@@ -1992,7 +1897,7 @@ class MainActivity : AppCompatActivity() {
         val whyV = tv(whyText(s), MR.style.TextAppearance_Material3_BodySmall).apply { typeface = fontBody(); setTextColor(cOnVariant().toInt()); setPadding(0, dp(2), 0, 0) }
         // Effect line is coloured: green = safe return-value patch, orange = check what it does first
         val effect = tv(effectText(s), MR.style.TextAppearance_Material3_BodyMedium).apply {
-            typeface = fontBodyMedium(); setTextColor((if (s.kind == "noop") cWarning() else cSuccess()).toInt())
+            typeface = fontBodyMedium(); setTextColor(cSuccess().toInt())
         }
         // ONE row: [☐] [★] [Copy] [Apply fix] [Edit] — compact buttons, own widths, nothing clipped.
         val key = sugKey(s)
@@ -2029,7 +1934,6 @@ class MainActivity : AppCompatActivity() {
         val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() && it != q }
         prefs.edit().putString("search_history", (listOf(q) + h).take(10).joinToString("|||")).apply()
     }
-    private fun refreshGroupVisibilityPublic() { /* groups are painted in findPage; kept for clarity */ }
     private fun refreshCatChipLabels() {
         // Demo: dropdown values + helper lines update on every render.
         if (!::categoryDropdownValue.isInitialized) return
@@ -2231,11 +2135,8 @@ class MainActivity : AppCompatActivity() {
     }
     private fun applySuggestion(s: Suggestion) {
         offsetField.text = "%X".format(s.rva); rvaSwitch.isChecked = true
-        if (s.kind == "noop") { bytesField.text = "ret"; goPatch(1) }
-        else {
-            val i = types.indexOf(s.kind); if (i >= 0) selectType(i)
-            valueField.text = s.value; goPatch(0)
-        }
+        val i = types.indexOf(s.kind); if (i >= 0) selectType(i)
+        valueField.text = s.value; goPatch(0)
         toast("Filled in ${s.cls}.${s.method}. Change it if you like, then apply.")
     }
     // 1. NEW: Patch ALL suggestions in one category — category picker, then a CONFIRM
@@ -2244,12 +2145,12 @@ class MainActivity : AppCompatActivity() {
     private fun patchAllInCategory() {
         if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyse first.")
         if (st.patcher == null) return toast("Open a file first")
-        val withCounts = cats.map { c -> c to st.suggestions.count { catOf(it) == c && it.kind != "noop" } }.filter { it.second > 0 }
+        val withCounts = cats.map { c -> c to st.suggestions.count { catOf(it) == c } }.filter { it.second > 0 }
         if (withCounts.isEmpty()) return toast("No patchable suggestions found.")
         MaterialAlertDialogBuilder(this).setTitle("Patch all in a category")
             .setItems(withCounts.map { "${it.first} • ${it.second}" }.toTypedArray()) { _, i ->
                 val (cat, n) = withCounts[i]
-                val list = st.suggestions.filter { catOf(it) == cat && it.kind != "noop" }
+                val list = st.suggestions.filter { catOf(it) == cat }
                 val preview = list.take(30).joinToString("\n") { "${it.cls}.${it.method}  →  ${it.patch()}" } +
                     if (list.size > 30) "\n… and ${list.size - 30} more" else ""
                 MaterialAlertDialogBuilder(this).setTitle("Patch all $n in $cat?")
@@ -2966,15 +2867,6 @@ class MainActivity : AppCompatActivity() {
             if (all) history.clear() else if (history.isNotEmpty()) history.removeAt(history.size - 1)
             ui { refreshHistory() }
             log("Undid $total change(s)"); setStatus("${p.journal.size} change(s) this session")
-        }
-    }
-    private fun saveOriginal() {
-        val uri = st.srcUri
-        if (st.patcher == null || uri == null) return toast("Open a file first")
-        if (st.apkFile != null) return toast("APK mode: use 'Build patched APK'")
-        bg {
-            (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { o -> FileInputStream(work).use { i -> copyStream(i, o, "Saving") } }
-            setStatus("Saved to original."); toast("Saved to original file")
         }
     }
     private fun saveCopy() {

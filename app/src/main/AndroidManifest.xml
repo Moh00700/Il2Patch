@@ -39,7 +39,7 @@
         android:theme="@style/Theme.Il2Patch"
         tools:targetApi="34">
 
-        <!-- ============ Main Activity — 5 tabs ============ -->
+        <!-- ============ Main Activity — 4 tabs ============ -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

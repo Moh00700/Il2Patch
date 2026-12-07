@@ -118,35 +118,4 @@ class AsmTest {
     @Test fun arm32RejectsArm64Registers() {
         assertAsmError { Asm.assemble("mov w0, #1", false) }
     }
-
-    // ---------- add/sub flipping ----------
-    @Test fun flipsAddImmediateToSub() {
-        val add = 0x91000420L.toInt()   // add x0, x1, #1
-        val r = Asm.flipAddSub(add)!!
-        Assert.assertEquals(0xD1000420L.toInt(), r.first)
-        Assert.assertEquals("add (immediate) -> sub", r.second)
-    }
-
-    @Test fun flippingTwiceGivesBackTheOriginal() {
-        val add = 0x91000420L.toInt()
-        val sub = Asm.flipAddSub(add)!!.first
-        Assert.assertEquals(add, Asm.flipAddSub(sub)!!.first)
-    }
-
-    @Test fun neverTouchesStackPointer() {
-        Assert.assertNull(Asm.flipAddSub(0x910043FFL.toInt())) // add sp, sp, #16
-    }
-
-    @Test fun ignoresOtherInstructions() {
-        Assert.assertNull(Asm.flipAddSub(0xD503201FL.toInt())) // nop
-    }
-
-    @Test fun scanFindsSubsAndStopsAtRet() {
-        val sub = byteArrayOf(0x20, 0x04, 0x00, 0xD1.toByte())           // sub x0, x1, #1
-        val ret = byteArrayOf(0xC0.toByte(), 0x03, 0x5F, 0xD6.toByte())
-        val found = Asm.scanForSubCandidates(sub + ret + sub)
-        Assert.assertEquals(1, found.size)
-        Assert.assertEquals(0, found[0].first)
-        Assert.assertEquals("sub (immediate) -> add", found[0].second)
-    }
 }

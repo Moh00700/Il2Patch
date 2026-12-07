@@ -16,7 +16,7 @@ import java.io.File
  * What it does:
  *  1. Applies the saved theme (System / Light / Dark) BEFORE the UI loads,
  *     so you don't get a white flash then dark mode.
- *  2. Holds global state shared by all 5 tabs:
+ *  2. Holds global state shared by all 4 tabs:
  *     open file, work.bin, RVA on/off, dry-run on/off, undo journal.
  *  3. Creates Il2Patch folders on first launch.
  *  4. Cleans old temp files so you don't patch the wrong file.
@@ -31,12 +31,6 @@ class Il2PatchApp : Application() {
         private const val TAG = "Il2PatchApp"
         private const val PREFS = "il2patch_settings"
 
-        // Keys — MUST match MainActivity / Settings tab
-        const val KEY_THEME = "theme"                 // "system" | "light" | "dark"
-        const val KEY_RVA = "use_rva"                 // true = Il2CppDumper addresses
-        const val KEY_DRY_RUN = "dry_run"             // true = Patch List only checks
-        const val KEY_WRITE_THROUGH = "write_through" // true = save each patch instantly
-
         /** Global access — MainActivity uses Il2PatchApp.prefs / .state */
         lateinit var instance: Il2PatchApp
             private set
@@ -44,7 +38,7 @@ class Il2PatchApp : Application() {
         val prefs: SharedPreferences
             get() = instance.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-        /** Shared state for all 5 tabs. */
+        /** Shared state for all 4 tabs. */
         val state = AppState
     }
 
