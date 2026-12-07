@@ -974,12 +974,35 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Close", null).show()
     }
     private fun restoreBackupFile(b: File) {
+        // The backup may be written back to YOUR original file only if it is the backup of the file that is
+        // loaded now (same checksum as the pristine copy taken at load). Any other backup only restores the
+        // in-app working copy, so we can never overwrite a different game's file.
+        val bakSha = prefs.getString("bak_sha_" + b.name, null)
+        val sameFile = bakSha != null && bakSha == prefs.getString("orig_sha", null)
         bg {
             FileInputStream(b).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Restoring backup") } }
             st.patcher = Patcher(work)
             history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
             ui { refreshFilesInfo(); refreshHistory(); renderSuggestions(); refreshRecent() }
-            setStatus("Original restored from backup"); toast("Restored: ${b.name}")
+            val uri = st.srcUri
+            var note = ""
+            if (uri != null && st.apkFile == null) {
+                note = when {
+                    !sameFile -> " (in the app only: this backup is of a different file)"
+                    !isWritable(uri) -> " (in the app only: the original file is read-only)"
+                    else -> try {
+                        val current = try { contentResolver.openInputStream(uri)?.use { sha256(it) } } catch (_: Exception) { null }
+                        if (current == bakSha) " (the original file was already unmodified)"
+                        else {
+                            (contentResolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("cannot open original for writing")).use { o ->
+                                FileInputStream(b).use { i -> copyStream(i, o, "Writing original back") }
+                            }
+                            " and written back to the original file"
+                        }
+                    } catch (e: Exception) { log("Write-back failed: $e"); " in the app, but writing the original FAILED: ${e.message ?: e.javaClass.simpleName}" }
+                }
+            }
+            setStatus("Original restored from backup"); toast("Restored: ${b.name}$note")
         }
     }
     // Continue-with-last-game fix: the .so was remembered (last_uri) but metadata was only in
@@ -2507,7 +2530,12 @@ class MainActivity : AppCompatActivity() {
                 if (apkPick && !isPackageName(pickedName)) return toast("That is not an APK or bundle. Use the libil2cpp.so row for loose files.")
                 if (!apkPick && isPackageName(pickedName)) return toast("That is an APK. Use Import from APK at the top.")
                 if (!apkPick && !pickedName.lowercase().endsWith(".so")) return toast("Pick a .so file (libil2cpp.so).")
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
+                // Persist only what the provider really granted. Asking for READ|WRITE when only READ was
+                // granted throws, and the old silent catch meant NOTHING was persisted ("Continue with last game" then broke).
+                val rw = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                val granted = (data?.flags ?: 0) and rw
+                try { contentResolver.takePersistableUriPermission(uri, if (granted != 0) granted else Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                catch (_: Exception) { try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {} }
                 loadSource(uri)
             }
             REQ_SAVE_COPY -> bg {
@@ -2622,6 +2650,7 @@ class MainActivity : AppCompatActivity() {
             // New file: drop the previous game's undo history so it can't be written into this one.
             history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
             ui { dumpSummary.text = ""; sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }
+            readOnlyWarned = false
             val name = queryName(uri); st.srcUri = uri; st.srcName = name; st.patcher = null
             prefs.edit().putString("last_uri", uri.toString()).putString("last_name", name).apply() // 12. remember last game
             val lname = name.lowercase()
@@ -2744,6 +2773,11 @@ class MainActivity : AppCompatActivity() {
         val e = st.elf; return if (rva && e != null) e.toFile(v) else v
     }
     private fun resolveBytes(text: String): ByteArray = Hex.parse(text) ?: Asm.assemble(text, is64())
+    // Can we write to the picked original? (Some providers only grant read access.)
+    private var readOnlyWarned = false
+    private fun isWritable(uri: Uri): Boolean =
+        checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED ||
+            contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
     private fun writeThrough(off: Long, data: ByteArray) {
         val uri = st.srcUri ?: return; if (st.apkFile != null) return
         val pfd = contentResolver.openFileDescriptor(uri, "rw") ?: throw IllegalStateException("cannot open original for writing")
@@ -2751,16 +2785,20 @@ class MainActivity : AppCompatActivity() {
             val ch = os.channel; ch.position(off); ch.write(ByteBuffer.wrap(data)); ch.force(true)
         }
     }
-    private fun sha256(f: File): String {
+    private fun sha256(f: File): String = FileInputStream(f).use { sha256(it) }
+    private fun sha256(i: InputStream): String {
         val d = java.security.MessageDigest.getInstance("SHA-256")
-        FileInputStream(f).use { i -> val b = ByteArray(8192); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }
+        val b = ByteArray(8192); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) }
         return d.digest().joinToString("") { "%02x".format(it) }
     }
     private fun applyOne(p: Patcher, off: Long, data: ByteArray, auto: Boolean, label: String = "Patch"): ByteArray {
         val old = p.read(off, data.size)
         if (old.contentEquals(data)) { toast("Already applied: $label"); return old }
-        p.write(off, data); p.journal.add(Patcher.Rec(off, old, data, auto))
-        if (auto) writeThrough(off, data)
+        val src = st.srcUri
+        val through = auto && (src == null || st.apkFile != null || isWritable(src))
+        if (auto && !through && !readOnlyWarned) { readOnlyWarned = true; toast("The original is read-only, so changes stay in the app copy. Use Save copy, or re-import the file to grant write access.") }
+        p.write(off, data); p.journal.add(Patcher.Rec(off, old, data, through))
+        if (through) writeThrough(off, data)
         recordHistory(HistEntry(off, old, data, label)) // 3. history + 8. last patch for Compare
         return old
     }
