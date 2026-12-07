@@ -1,3 +1,3 @@
 ## Il2Patch — What's NEW
 
-- NEW: Clear button on Continue with last game. The metadata row on Start now shows the full file name
+- FIX: Restore backup now also restores your original file (when it is the same file); read-only files no longer break Continue with last game or patching
