@@ -121,6 +121,7 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 | **Patch defaults** | Use RVA by default. |
 | **Falling effects** | Turn the falling gems / coins animation on or off. |
 | **Clear cache** | Deletes metadata and APK copies the app keeps. Game saves are not touched. |
+| **Open-source licences** | Shows the licences of the libraries and fonts the app uses. |
 | **Check for updates** | Looks for a newer release on GitHub. This is the only thing the app uses the internet for. |
 
 ---

@@ -232,22 +232,34 @@ class ElfView(private val buf: ByteBuffer, val info: ElfInfo) {
         return if (kinds.isEmpty()) "none found" else kinds.toString().trim() + ", $n relative entries"
     }
 
-    /** Virtual addresses of every pointer-sized slot holding [target]. */
-    fun findPointersTo(target: Long): List<Long> {
-        val out = LinkedHashSet<Long>()
+    /**
+     * For every address in [targets]: the virtual addresses of all pointer-sized slots holding it.
+     * One pass over the file for ALL targets (the old code made one full pass per target, which on a
+     * 100 MB library with many assemblies took most of the Analyse time).
+     */
+    fun findPointersToAny(targets: Collection<Long>): Map<Long, List<Long>> {
+        if (targets.isEmpty()) return emptyMap()
+        val set = HashSet<Long>(targets)
+        var lo = Long.MAX_VALUE; var hi = Long.MIN_VALUE
+        for (t in set) { if (t < lo) lo = t; if (t > hi) hi = t }
+        val out = HashMap<Long, LinkedHashSet<Long>>()
         if (is64) {
-            for (i in 0 until relCount) if (relVal[i] == target) out.add(relOff[i])
+            for (i in 0 until relCount) {
+                val v = relVal[i]
+                if (v in set) out.getOrPut(v) { LinkedHashSet() }.add(relOff[i])
+            }
         }
         for (s in 0 until nSeg) {
             var p = segOff[s]
             val end = minOf(segOff[s] + segSz[s], buf.limit().toLong()) - w
             while (p <= end) {
                 val v = if (is64) buf.getLong(p.toInt()) else buf.getInt(p.toInt()).toLong() and 0xFFFFFFFFL
-                if (v == target) out.add(p - segOff[s] + segVa[s])
+                // cheap range test first: almost every word in the file is far outside the string area
+                if (v >= lo && v <= hi && v in set) out.getOrPut(v) { LinkedHashSet() }.add(p - segOff[s] + segVa[s])
                 p += w
             }
         }
-        return out.toList()
+        return out.mapValues { it.value.toList() }
     }
 
     /**
@@ -685,6 +697,9 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
         val dll = scanDllStrings()
         d("Found ${dll.size} assembly name strings in the library")
         var found = 0
+        val wanted = HashSet<Long>()
+        for (i in 0 until imgCount) if (target[i]) dll[str(imgName[i])]?.let { wanted.addAll(it) }
+        val hits = elf.findPointersToAny(wanted)
         for (i in 0 until imgCount) {
             if (!target[i]) continue
             val nm = str(imgName[i])
@@ -697,7 +712,7 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
             var bestCnt = 0
             var exact = false
             loop@ for (sv in addrs) {
-                for (m in elf.findPointersTo(sv)) {
+                for (m in hits[sv] ?: emptyList()) {
                     val cnt = elf.u32(m + elf.w)
                     val mp = elf.readPtr(m + 2L * elf.w)
                     if (cnt < 1 || cnt > 5_000_000L || mp <= 0 || elf.fileOf(mp) < 0) continue

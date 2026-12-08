@@ -2402,8 +2402,20 @@ class MainActivity : AppCompatActivity() {
                 btn("GitHub: Moh00700/Il2Patch", 2) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(8),
                 btn("What's new", 2) { showChangelog(force = true) }.top(8),
                 btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(8),
+                btn("Open-source licences", 2) { showLicenses() }.top(8),
                 hint("Checks GitHub Releases for a newer build.").top(4).also { updateStatusText = it })
         )
+    }
+
+    private fun showLicenses() {
+        val text = try { resources.openRawResource(R.raw.third_party_licenses).bufferedReader().use { it.readText() } }
+        catch (e: Exception) { "Could not load the licence text." }
+        val body = TextView(this).apply {
+            this.text = text; textSize = 11.5f; typeface = fontMono(); setTextColor(cOnSurface()); setTextIsSelectable(true)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        MaterialAlertDialogBuilder(this).setTitle("Open-source licences")
+            .setView(ScrollView(this).apply { addView(body) }).setPositiveButton("Close", null).show()
     }
 
     // ---------- LOG (tab removed — log still kept in memory) ----------

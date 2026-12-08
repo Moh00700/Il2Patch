@@ -20,6 +20,10 @@ import java.util.zip.ZipEntry
 import javax.security.auth.x500.X500Principal
 
 object ApkTools {
+    // Uncompressed .so files are aligned to 16 KB so the APK also installs on 16 KB-page Android 15+ devices
+    // (16384 is a multiple of the old 4096, so older devices are unaffected).
+    private const val SO_ALIGN = 16384
+
     private const val KS_ALIAS = "il2patch_patch_key"
 
     /**
@@ -68,7 +72,7 @@ object ApkTools {
 
     /**
      * Copies every entry of [inApk] unchanged (compressed data is copied raw, not recompressed),
-     * replaces [entryName] with [newData], keeps stored entries aligned (4096 for .so),
+     * replaces [entryName] with [newData], keeps stored entries aligned (16384 for .so),
      * then signs the result with v1+v2+v3 using this device's own key.
      */
     fun buildSignedApk(
@@ -112,7 +116,7 @@ object ApkTools {
                         ne.method = ZipEntry.STORED
                         ne.size = newData.length()
                         ne.crc = crc.value
-                        ne.setAlignment(if (name.endsWith(".so")) 4096 else 4)
+                        ne.setAlignment(if (name.endsWith(".so")) SO_ALIGN else 4)
                         zos.putArchiveEntry(ne)
                         newData.inputStream().use { it.copyTo(zos) }
                         zos.closeArchiveEntry()
@@ -120,7 +124,7 @@ object ApkTools {
                         val ne = ZipArchiveEntry(e)
                         ne.setExtraFields(arrayOf<ZipExtraField>())
                         if (ne.method == ZipEntry.STORED && !name.endsWith("/")) {
-                            ne.setAlignment(if (name.endsWith(".so")) 4096 else 4)
+                            ne.setAlignment(if (name.endsWith(".so")) SO_ALIGN else 4)
                         }
                         zf.getRawInputStream(e).use { zos.addRawArchiveEntry(ne, it) }
                     }
