@@ -241,7 +241,8 @@ object Hints {
 
     fun classify(r: MethodRow): List<Suggestion> {
         if (r.rva <= 0) return emptyList()
-        if (r.ns.startsWith("UnityEngine") || r.ns.startsWith("System") || r.cls == "Resources") return emptyList()
+        // Unity / System methods are classified like any other; the app files them under the "System" category (risky).
+        if (r.cls == "Resources") return emptyList()
         val mt = tokens(r.name)
         val ct = tokens(r.cls)
         if (mt.isEmpty()) return emptyList()

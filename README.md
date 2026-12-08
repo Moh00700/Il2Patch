@@ -125,7 +125,7 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 
 ---
 
-## 📚 All 20 Categories Explained
+## 📚 All 20 Categories Explained (+ System)
 
 | # | Category | Colour | What it finds | Example patch |
 |---|---|---|---|---|
@@ -149,6 +149,7 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 | 18 | ⚙️ **Settings** | Grey | Debug, Cheat, Config, FPS | `IsDebug() → true` ⚠️ *Debug flags can crash* |
 | 19 | 🚗 **Vehicle** | Slate | Car, Pet, Mount, Building, Farm | `GetVehicleSpeed() → 999999` |
 | 20 | 🟢 **Bars** | Mint | Energy, Stamina, Mana, Shield, Hunger | `GetEnergy() → 999999` |
+| + | ⚠️ **System** | Red | Unity and .NET functions that match the same words (for example `Time.get_timeScale`) | Risky: patch only if you know what it does |
 
 ---
 
