@@ -742,7 +742,7 @@ class MainActivity : AppCompatActivity() {
     private fun showPatchedWithUndo(count: Int = 1) {
         snackbarWithUndo("Applied $count patch(es) - tap Undo to revert") { undo(false) }
     }
-    private fun ui(block: () -> Unit) { runOnUiThread { block() } }
+    private fun ui(block: () -> Unit) { runOnUiThread { if (!isFinishing && !isDestroyed) block() } } // a dialog/snackbar after Back would crash
     private fun show(v: TextView, s: String) { runOnUiThread { v.text = s } }
     private fun setStatus(s: String) { st.status = s; runOnUiThread { statusText.text = s } }
     private fun log(msg: String) { st.log = (msg + "\n" + st.log).take(20000) } // kept in memory; Files Info card shows the structured version
@@ -788,7 +788,7 @@ class MainActivity : AppCompatActivity() {
                     st.srcUri = null; st.srcName = ""; st.metaFile = null; st.metaName = ""
                     history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null; selectedKeys.clear()
                     File(cacheDir, "input.apk").delete(); File(cacheDir, "input.bundle").delete()
-                    filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() }
+                    clearMetaCopies()
                     prefs.edit().remove("last_meta_path").remove("last_meta_name").apply() // a closed game's metadata must not come back with the next file
                     ui {
                         refreshHistory(); renderSuggestions(); sumText.text = summaryLine(); dumpSummary.text = ""
@@ -917,8 +917,14 @@ class MainActivity : AppCompatActivity() {
     // "Continue with last game" -> Clear: forget the remembered game and its saved metadata copy.
     private fun forgetLastGame() {
         prefs.edit().remove("last_uri").remove("last_name").remove("last_meta_path").remove("last_meta_name").apply()
-        if (st.metaFile == null) filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() }
+        if (st.metaFile == null) clearMetaCopies()
         toast("Cleared")
+    }
+    // Metadata copies (20-40 MB each) live in filesDir/meta so backup rules can exclude them.
+    private fun metaDir(): File = File(filesDir, "meta").apply { mkdirs() }
+    private fun clearMetaCopies() {
+        metaDir().listFiles()?.forEach { it.delete() }
+        filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() } // copies from older versions
     }
     private fun restoreLastMetadata(): Boolean {
         if (st.metaFile != null && st.metaFile!!.exists()) return true
@@ -1216,10 +1222,15 @@ class MainActivity : AppCompatActivity() {
                 conn.connectTimeout = 8000; conn.readTimeout = 8000
                 if (conn.responseCode != 200) { if (!silent) toast("Update check failed (GitHub ${conn.responseCode})"); return@bg }
                 val json = conn.inputStream.bufferedReader().readText(); conn.disconnect()
-                val tag = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.get(1) ?: return@bg
-                val body = Regex("\"body\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(json)?.groupValues?.get(1)
-                    ?.replace("\\n", "\n")?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: ""
-                val apk = Regex("\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.apk)\"").find(json)?.groupValues?.get(1)
+                val rel = JSONObject(json)
+                val tag = rel.optString("tag_name", "").ifEmpty { return@bg }
+                val body = rel.optString("body", "")
+                var apk: String? = null
+                val assets = rel.optJSONArray("assets")
+                if (assets != null) for (k in 0 until assets.length()) {
+                    val u = assets.optJSONObject(k)?.optString("browser_download_url", "") ?: ""
+                    if (u.endsWith(".apk")) { apk = u; break }
+                }
                 latestTag = tag; latestApkUrl = apk; latestNotes = body
                 // Only now, after a successful fetch, count today as checked.
                 prefs.edit().putString("last_update_check", today).apply()
@@ -1318,16 +1329,8 @@ class MainActivity : AppCompatActivity() {
         downloadBtn.setOnClickListener {
             dialog.dismiss()
             if (apkUrl == null) { openUrl("https://github.com/Moh00700/Il2Patch/releases/latest"); return@setOnClickListener }
-            try {
-                val req = android.app.DownloadManager.Request(android.net.Uri.parse(apkUrl))
-                    .setTitle("Il2Patch $tag")
-                    .setDescription("Downloading update… tap the notification to install")
-                    .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "Il2Patch-$tag.apk")
-                    .setMimeType("application/vnd.android.package-archive")
-                (getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(req)
-                toast("Downloading $tag — tap the notification when it finishes")
-            } catch (e: Exception) { openUrl(apkUrl) }
+            if (!apkUrl.startsWith("https://github.com/Moh00700/Il2Patch/releases/download/")) { openUrl(apkUrl); return@setOnClickListener }
+            downloadUpdate(tag, apkUrl)
         }
         // Later = snooze until tomorrow (same-day silent checks skip it, manual still works).
         laterBtn.setOnClickListener {
@@ -1339,6 +1342,48 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    // SHA-256 of every signing certificate of an installed app / an APK file.
+    private fun signerHashes(info: android.content.pm.PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val sigs = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
+        return sigs?.map { sg -> java.security.MessageDigest.getInstance("SHA-256").digest(sg.toByteArray()).joinToString("") { "%02x".format(it) } }?.toSet() ?: emptySet()
+    }
+    // Downloads the release APK ourselves and installs it only if it is Il2Patch signed with the SAME key
+    // as the installed app, so a tampered release can never be offered for install.
+    private fun downloadUpdate(tag: String, apkUrl: String) {
+        bg {
+            val dir = File(cacheDir, "update").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+            val out = File(dir, "Il2Patch-" + tag.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".apk")
+            setStatus("Downloading $tag...")
+            val conn = java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.setRequestProperty("User-Agent", "Il2Patch")
+            if (conn.responseCode != 200) { val c = conn.responseCode; conn.disconnect(); return@bg toast("Download failed (GitHub $c)") }
+            conn.inputStream.use { i -> FileOutputStream(out).use { o -> copyStream(i, o, "Downloading update") } }
+            conn.disconnect()
+            val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+            val archive = packageManager.getPackageArchiveInfo(out.absolutePath, flags)
+            if (archive == null || archive.packageName != packageName) { out.delete(); return@bg toast("That file is not an Il2Patch update, so it was deleted.") }
+            val mine = signerHashes(packageManager.getPackageInfo(packageName, flags))
+            val theirs = signerHashes(archive)
+            if (mine.isNotEmpty() && theirs.isNotEmpty() && mine != theirs) {
+                out.delete(); return@bg toast("Update rejected: it is signed with a different key than the installed app.")
+            }
+            val verified = mine.isNotEmpty() && theirs.isNotEmpty()
+            setStatus("Update $tag downloaded.")
+            ui {
+                MaterialAlertDialogBuilder(this).setTitle("Update $tag ready")
+                    .setMessage(if (verified) "Downloaded and verified: it is signed with the same key as this app."
+                                else "Downloaded, but this Android version cannot check the signing key. Install only if you trust the source.")
+                    .setNegativeButton("Later", null)
+                    .setPositiveButton("Install") { _, _ ->
+                        try {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", out)
+                            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        } catch (e: Exception) { toast("Could not start the installer: ${e.message}") }
+                    }.show()
+            }
+        }
+    }
     private fun openUrl(url: String) {
         try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
         catch (e: Exception) { toast("Couldn't open browser") }
@@ -2015,7 +2060,7 @@ class MainActivity : AppCompatActivity() {
         @Suppress("DEPRECATION") startActivityForResult(i, REQ_PICK_META)
     }
     private fun extractMetaFromApk(apk: File): File? {
-        val out = File(filesDir, "meta_apk.dat")
+        val out = File(metaDir(), "meta_apk.dat")
         java.util.zip.ZipFile(apk).use { z ->
             val e = z.entries().toList().firstOrNull { it.name.endsWith("global-metadata.dat") } ?: return null
             z.getInputStream(e).use { i -> FileOutputStream(out).use { o -> copyStream(i, o, "Extracting metadata") } }
@@ -2365,7 +2410,8 @@ class MainActivity : AppCompatActivity() {
     private fun clearCache() {
         bg {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""; st.metaFile?.delete(); st.metaFile = null; st.metaName = ""
-            filesDir.listFiles { f -> f.name.startsWith("meta_") }?.forEach { it.delete() }
+            clearMetaCopies()
+            File(cacheDir, "update").deleteRecursively()
             prefs.edit().remove("last_meta_path").remove("last_meta_name").apply()
             File(cacheDir, "input.apk").delete(); File(cacheDir, "signed.apk").delete(); File(cacheDir, "input.bundle").delete(); for (n in listOf("probe.apk", "unsigned.apk", "bundle_in.apk", "bundle_out.apk")) File(cacheDir, n).delete(); st.bundleFile = null; st.bundleInner = null
             ui { metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."; sumText.text = summaryLine(); dumpSummary.text = ""; renderSuggestions(); refreshFilesInfo() }
@@ -2467,7 +2513,7 @@ class MainActivity : AppCompatActivity() {
                 if (isPackageName(name)) return@bg toast("That is an APK. Use Import from APK at the top.")
                 if (!name.lowercase().endsWith(".dat")) return@bg toast("Pick a .dat file (global-metadata.dat).")
                 st.dump?.close(); st.dump = null
-                val old = st.metaFile; val f = File(filesDir, "meta_" + System.currentTimeMillis() + ".dat")
+                val old = st.metaFile; val f = File(metaDir(), "meta_" + System.currentTimeMillis() + ".dat")
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Loading metadata") } }
                 // FIX: picking an APK/XAPK/ZIP here used to fail the magic check, because an
                 // APK is a ZIP (starts with PK), not raw global-metadata.dat (AF 1B B1 FA).
@@ -2548,6 +2594,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadSource(uri: Uri) {
         bg {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
+            unityRvas = emptySet(); prefs.edit().remove("unity_rvas").apply() // the old game's System labels must not carry over
             // New file: drop the previous game's undo history so it can't be written into this one.
             history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
             ui { dumpSummary.text = ""; sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }
