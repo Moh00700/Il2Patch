@@ -128,8 +128,7 @@ class MainActivity : AppCompatActivity() {
     // (catGroup removed — Find chips are plain buttons now, selection lives in selectedCats)
     private val cats = listOf(
         "Resources", "Ads", "Premium", "Unlocks", "Timers", "Tutorial", "Achievements", "God Mode", "Damage",
-        "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars",
-        "System" // Unity / System functions live here — always loaded, no switch
+        "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars"
     )
     private lateinit var filterField: Field
     private lateinit var sugList: LinearLayout
@@ -151,17 +150,17 @@ class MainActivity : AppCompatActivity() {
         "Money" to listOf("Resources", "Shop", "Daily", "Premium"),
         "Gameplay" to listOf("God Mode", "Damage", "Stats", "Weapons", "Movement", "Enemy", "Vehicle", "Map", "Bars"),
         "Annoyances" to listOf("Ads", "Tutorial", "Achievements"),
-        "System" to listOf("System", "Save", "Settings")
+        "System" to listOf("Save", "Settings")
     )
     private fun hintTier(s: Suggestion): Int {
         val m = (s.cls + "." + s.method).lowercase()
-        if (m.contains("save") || m.contains("verify") || m.contains("purchase") || m.contains("check") || catOf(s) == "Save" || catOf(s) == "Settings" || catOf(s) == "System") return 2 // risky
+        if (m.contains("save") || m.contains("verify") || m.contains("purchase") || m.contains("check") || s.category == "Save" || s.category == "Settings") return 2 // risky
         if (m.startsWith("get") || m.startsWith("is") || m.startsWith("has") || s.kind == "bool") return 0 // safe getter
         return 1 // powerful setter / action
     }
     private fun whyText(s: Suggestion): String {
         val tier = hintTier(s)
-        val what = when (catOf(s)) {
+        val what = when (s.category) {
             "Resources" -> "controls a currency / resource the shop shows"
             "Ads" -> "controls whether an ad shows"
             "Premium" -> "controls premium / VIP status"
@@ -178,8 +177,7 @@ class MainActivity : AppCompatActivity() {
             "Shop" -> "controls shop prices / buying"
             "Daily" -> "controls daily rewards"
             "Settings" -> "controls a game setting — can affect checks"
-            "System" -> "controls a Unity / System function — patch only if you know what it does"
-            else -> "controls " + catOf(s).lowercase()
+            else -> "controls " + s.category.lowercase()
         }
         return when (tier) {
             0 -> "Safe: $what. Patching its return value usually just works."
@@ -190,20 +188,6 @@ class MainActivity : AppCompatActivity() {
     private val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
     private val patchedKeys = HashSet<String>() // 11. patched-this-session markers
     private val patchedRvas = HashSet<Long>() // same, by RVA — patching from the Patch tab (by address) never added a sugKey, so New showed everything
-    // Exact Unity/System RVA set from the last Analyse (Il2CppAnalyzer.unitySystemRvas),
-    // persisted in prefs so it survives rotation. PRIMARY check: a name-only check
-    // cannot work — UnityEngine.GameObject has neither "unity" nor "system" in its
-    // class name, so it missed ~246 of the ~255 extras and only found 9 game
-    // classes named *UnityUI (e.g. SpecialOfferPopupUnityUI — game code, not Unity).
-    // The name check is only a fallback for a list analysed before this set existed.
-    private var unityRvas = emptySet<Long>()
-    // Unity/System = exact RVA set from the last Analyse ONLY. No name fallback:
-    // it wrongly hid game classes named *UnityUI (game code, not Unity).
-    private fun isUnitySystem(s: Suggestion): Boolean = s.rva in unityRvas
-    // Display category: Unity/System rows are filed under "System", whatever
-    // category Hints gave them (Hints.kt has no System category). Every filter,
-    // count, pill and sort below uses catOf(), never s.category directly.
-    private fun catOf(s: Suggestion): String = if (isUnitySystem(s)) "System" else s.category
     private lateinit var historyList: LinearLayout // Start: patch history rows
     private lateinit var clearHistoryBtn: MaterialButton // Start: hidden when history is empty
     private lateinit var recentList: LinearLayout // Find: recently patched rows
@@ -445,7 +429,7 @@ class MainActivity : AppCompatActivity() {
         val total = st.suggestions.size
         val chosen = selectedCats.filter { it in groupCats() }
         if (chosen.isEmpty() || chosen.size >= groupCats().size) return "All categories • $total"
-        val n = st.suggestions.count { catOf(it) in chosen }
+        val n = st.suggestions.count { it.category in chosen }
         return if (chosen.size == 1) "${chosen[0]} • $n"
         else if (chosen.size == 2) "${chosen[0]}, ${chosen[1]} • $n"
         else "${chosen[0]} + ${chosen.size - 1} more • $n"
@@ -475,7 +459,7 @@ class MainActivity : AppCompatActivity() {
         }
         addRow("⭐ Favorites", { favs }, { favs = !favs; if (favs) chosen.clear() })
         groupCats().forEach { c ->
-            val n = st.suggestions.count { catOf(it) == c }
+            val n = st.suggestions.count { it.category == c }
             addRow("$c • $n", { !favs && c in chosen }, { favs = false; if (c in chosen) chosen.remove(c) else chosen.add(c) })
         }
         scroll.addView(listCol)
@@ -1168,7 +1152,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = getSharedPreferences("ui", MODE_PRIVATE)
-        unityRvas = (prefs.getString("unity_rvas", "") ?: "").split(",").mapNotNull { it.toLongOrNull() }.toSet()
         // THEME FIX: ONE source only — prefs "ui" key "night" (int). Do NOT call
         // Il2PatchTheme.applySavedTheme() here: it reads a different prefs file
         // (il2patch_settings / "theme") and overwrites this mode back to system.
@@ -1775,7 +1758,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun findPage(): ScrollView {
         metaText = hint(if (st.metaName.isEmpty()) "APK: found automatically. For a plain .so, pick global-metadata.dat." else "Metadata: ${st.metaName}")
-        // Include Unity/System switch lives in Settings > Analysing now (like Patch Defaults) - not here.
         // Metadata pick removed from Find — import it once on Start (global-metadata.dat row).
         // metaText is kept as a plain object so the metadata import + clearCache don't crash.
         // Finished Analysing line: ONE row, no wrap, no scroll, never out of the card border.
@@ -1806,7 +1788,7 @@ class MainActivity : AppCompatActivity() {
             { g -> selectedGroup = g; showFavsOnly = false; selectedCats.clear(); selectedCats.addAll(groupCats()); selectedCategoryDisplay = categoryDisplay(); refreshCatChipLabels(); sugLimit = 25; renderSuggestions() },
             { v -> groupDropdownValue = v }, { h -> groupHelperText = h }, showHelper = false)
         val categoryView = dropdownField("Category", "Tick one or several categories • Favorites is always available.", selectedCategoryDisplay,
-            { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { catOf(it) == c }}" } },
+            { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { it.category == c }}" } },
             { /* single-pick path unused — the multi dialog below owns picking */ },
             { v -> categoryDropdownValue = v }, { h -> categoryHelperText = h },
             onOpen = { showMultiCategoryDialog() }, showHelper = false)
@@ -1913,8 +1895,8 @@ class MainActivity : AppCompatActivity() {
         else -> "Always returns " + s.value + " (" + s.kind + ")"
     }
     private fun suggestionCard(s: Suggestion, favs: Set<String> = favKeys()): View {
-        val col = catColor(catOf(s))
-        val pill = tv("${catEmoji(catOf(s))}  ${catOf(s).uppercase()}" + if (isUiClass(s)) " • UI" else "", MR.style.TextAppearance_Material3_LabelSmall).apply {
+        val col = catColor(s.category)
+        val pill = tv("${catEmoji(s.category)}  ${s.category.uppercase()}" + if (isUiClass(s)) " • UI" else "", MR.style.TextAppearance_Material3_LabelSmall).apply {
             typeface = fontTitle(); letterSpacing = 0.08f; setTextColor(col.toInt())
             background = GradientDrawable().apply { setColor((col and 0x00FFFFFF) or 0x26000000); cornerRadius = dp(8).toFloat() }
             setPadding(dp(8), dp(2), dp(8), dp(2))
@@ -1983,7 +1965,7 @@ class MainActivity : AppCompatActivity() {
         // Demo: dropdown values + helper lines update on every render.
         if (!::categoryDropdownValue.isInitialized) return
         val counts = HashMap<String, Int>()
-        for (s in st.suggestions) { val c = catOf(s); counts[c] = (counts[c] ?: 0) + 1 }
+        for (s in st.suggestions) { val c = s.category; counts[c] = (counts[c] ?: 0) + 1 }
         // Keep the ticked set, dropping any category the current group no longer
         // offers (e.g. group changed) — never fall back to a single category.
         // System is LAST in the All group, so it sits at the bottom of the picker;
@@ -2012,8 +1994,7 @@ class MainActivity : AppCompatActivity() {
         patchSelectedBtn.text = if (selectedKeys.isEmpty()) "Patch selected" else "Patch selected (${selectedKeys.size})"
     }
     private fun paintFilterButtons() {
-        // All / Patched / New is a dropdown now. No useless / Unity switches anymore:
-        // Unity is always loaded under System, void functions are never suggested.
+        // All / Patched / New is a dropdown now; void functions are never suggested.
     }
     private fun renderSuggestions() {
         if (!::sugList.isInitialized) return
@@ -2081,8 +2062,6 @@ class MainActivity : AppCompatActivity() {
         // existed with 0 callers — now it actually runs for Analyse + Build APK.
         PatchService.start(this, PatchService.JOB_ANALYZE, "Analysing game...")
         cancelAnalyze = false; cancelAnalyzeBtn.visibility = View.VISIBLE
-        // Unity/System is always loaded now — no switch, no gate.
-        val includeAll = true
         bg {
             try {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); ui { renderSuggestions() }
@@ -2095,24 +2074,17 @@ class MainActivity : AppCompatActivity() {
             var an: Il2CppAnalyzer? = null
             try {
                 an = Il2CppAnalyzer(mf, work)
-                an.analyze(includeAll) { if (cancelAnalyze) throw AnalyzeCancelled(); setStatus(it) }
+                an.analyze { if (cancelAnalyze) throw AnalyzeCancelled(); setStatus(it) }
                 // Second layer: if the analyzer swallowed the throw, this still cancels —
                 // results are discarded before they can ever reach st.suggestions.
                 if (cancelAnalyze) throw AnalyzeCancelled()
                 val sg = dedupByRva(an.suggestions())
-                unityRvas = an.unitySystemRvas
-                prefs.edit().putString("unity_rvas", unityRvas.joinToString(",")).apply()
                 st.dump = an; st.suggestions = sg
                 st.dumpReport = "Done.\n" + an.diag.toString()
                 setStatus("Analysing done: ${an.resolvedMethods} methods")
                 log("Analysing done: ${an.resolvedMethods} methods, ${sg.size} suggestions")
                 ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 25; renderSuggestions(); refreshHint(); refreshFilesInfo()
-                    val u = sg.count { isUnitySystem(it) }
-                    // Total, not just the Unity/System slice: the old toast ("System
-                    // category: 261 Unity / System...") sat at the bottom and looked
-                    // like the result, while the real total (1763) was only in the
-                    // card above it. One toast now: total + the System breakdown.
-                    toast("Analysed: ${sg.size} suggestions" + if (u > 0) " ($u in System)" else "") }
+                    toast("Analysed: ${sg.size} suggestions") }
             } catch (e: AnalyzeCancelled) {
                 // 3. Cancelled: throw from the callback stops the analyzer loop early,
                 // and the flag check right after analyze() catches the case where the
@@ -2130,7 +2102,6 @@ class MainActivity : AppCompatActivity() {
     // One method = one card. The analyzer emits one Suggestion per keyword match,
     // so get_QuestFocusGroupChangeAllowed matched BOTH Bars and Daily and showed twice
     // with the same RVA 0x225C6E0. First occurrence wins (Bars sorts before Daily).
-    // (Unity gate removed: Unity/System is always loaded, filed under System.)
 
     private fun dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
     private fun filteredSuggestions(cat: String? = null, favs: Set<String> = favKeys()): List<Suggestion> {
@@ -2143,21 +2114,21 @@ class MainActivity : AppCompatActivity() {
         val activeCats = if (selectedCats.isEmpty()) cats.toSet() else selectedCats
         return st.suggestions.filter {
             (it.ret != "void") && // void functions are never suggested, anywhere
-                (ignoreCats || (if (cat == null) catOf(it) in activeCats else catOf(it) == cat)) &&
+                (ignoreCats || (if (cat == null) it.category in activeCats else it.category == cat)) &&
                 (showFavsOnly.not() || sugKey(it) in favs) &&
                 (q.isEmpty() || run {
                     val rvaHex = "%X".format(it.rva).lowercase()
                     val qNo0x = q.removePrefix("0x")
                     (it.cls + "." + it.method).lowercase().contains(q) ||
                     it.cls.lowercase().contains(q) || it.method.lowercase().contains(q) ||
-                    catOf(it).lowercase().contains(q) || it.kind.lowercase().contains(q) ||
+                    it.category.lowercase().contains(q) || it.kind.lowercase().contains(q) ||
                     it.value.lowercase().contains(q) || it.ret.lowercase().contains(q) ||
                     rvaHex.contains(qNo0x) ||
                     whyText(it).lowercase().contains(q) || (it.note ?: "").lowercase().contains(q)
                 }) &&
                 (findFilterMode == 0 || (findFilterMode == 1 && (sugKey(it) in patchedKeys || it.rva in patchedRvas)) || (findFilterMode == 2 && sugKey(it) !in patchedKeys && it.rva !in patchedRvas))
         }.distinctBy { it.rva } // safety net: even if a stale list ever contains a dup RVA, render it once
-            .sortedWith(compareBy({ isUiClass(it) }, { catOf(it) }, { it.cls + "." + it.method }))
+            .sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
     }
     private fun quickApply(s: Suggestion, done: () -> Unit) {
         val p = st.patcher ?: return toast("Open a file first")
@@ -2190,12 +2161,12 @@ class MainActivity : AppCompatActivity() {
     private fun patchAllInCategory() {
         if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyse first.")
         if (st.patcher == null) return toast("Open a file first")
-        val withCounts = cats.map { c -> c to st.suggestions.count { catOf(it) == c } }.filter { it.second > 0 }
+        val withCounts = cats.map { c -> c to st.suggestions.count { it.category == c } }.filter { it.second > 0 }
         if (withCounts.isEmpty()) return toast("No patchable suggestions found.")
         MaterialAlertDialogBuilder(this).setTitle("Patch all in a category")
             .setItems(withCounts.map { "${it.first} • ${it.second}" }.toTypedArray()) { _, i ->
                 val (cat, n) = withCounts[i]
-                val list = st.suggestions.filter { catOf(it) == cat }
+                val list = st.suggestions.filter { it.category == cat }
                 val preview = list.take(30).joinToString("\n") { "${it.cls}.${it.method}  →  ${it.patch()}" } +
                     if (list.size > 30) "\n… and ${list.size - 30} more" else ""
                 MaterialAlertDialogBuilder(this).setTitle("Patch all $n in $cat?")
@@ -2230,7 +2201,7 @@ class MainActivity : AppCompatActivity() {
         if (list.isEmpty()) return toast("No matches. Change the filters.")
         fun add() {
             val sb = StringBuilder()
-            for ((cat, items) in list.groupBy { catOf(it) }) {
+            for ((cat, items) in list.groupBy { it.category }) {
                 sb.append("# --- ").append(cat).append(" (").append(items.size).append(", review every line) ---\n")
                 for (s in items) {
                     sb.append("# ").append(s.cls).append('.').append(s.method).append(s.params).append("  returns ").append(s.ret).append('\n')
@@ -2362,8 +2333,6 @@ class MainActivity : AppCompatActivity() {
                 if (::rvaSwitch.isInitialized) rvaSwitch.isChecked = c
             }
         }
-        // Analysing: no switches left — Unity/System is always loaded under the
-        // System category, and void functions are never suggested.
         return page(
             label("APPEARANCE", cPrimary()),
             card(title("Theme"), subtitle("How Il2Patch looks"),
@@ -2606,7 +2575,6 @@ class MainActivity : AppCompatActivity() {
     private fun loadSource(uri: Uri) {
         bg {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
-            unityRvas = emptySet(); prefs.edit().remove("unity_rvas").apply() // the old game's System labels must not carry over
             // New file: drop the previous game's undo history so it can't be written into this one.
             history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
             ui { dumpSummary.text = ""; sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }

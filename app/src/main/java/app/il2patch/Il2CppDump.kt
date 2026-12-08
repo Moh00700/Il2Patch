@@ -427,14 +427,14 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
 
     // ------------------------------------------------------------------ analysis
 
-    // includeAll is ignored now: Unity/System is ALWAYS loaded (filed under the
-    // System category in the UI) and void functions are never suggested.
-    fun analyze(includeAll: Boolean, progress: (String) -> Unit) {
+    // Only the game's own assemblies are analysed: Unity, .NET and third-party library assemblies
+    // (UnityEngine, System, mscorlib, ...) are skipped. Void functions are never suggested.
+    fun analyze(progress: (String) -> Unit) {
         progress("Reading metadata...")
         parseMetadata()
 
-        target = BooleanArray(imgCount) { true } // every assembly, Unity/System included
-        includeUnitySystem = true
+        target = BooleanArray(imgCount) { !isSystemImage(str(imgName[it])) }
+        if (target.none { it }) target = BooleanArray(imgCount) { true } // nothing left? analyse everything rather than fail
         val names = ArrayList<String>()
         for (i in 0 until imgCount) if (target[i]) names.add(str(imgName[i]))
         d("Assemblies analysed: ${names.size} of $imgCount" + if (names.size <= 8) " (" + names.joinToString(", ") + ")" else "")
@@ -895,42 +895,9 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
         }
     }
 
-    // Set by analyze(): false = the Include Unity/System switch was OFF.
-    // suggestions() MUST respect it even if the UI forgets to filter, because
-    // Unity/System classes can also live inside the game's own assembly
-    // (Assembly-CSharp), where the image-name check alone does not catch them.
-    private var includeUnitySystem = false
-
-    private fun isUnitySystemRow(r: MethodRow): Boolean {
-        val c = r.cls.lowercase()
-        val n = r.ns.lowercase()
-        return r.image.lowercase().let { isSystemImage(it) } ||
-            c.contains("unity") || n.contains("unity") ||
-            c.startsWith("system.") || c == "system" || c.contains(".system.") || n.startsWith("system") ||
-            c.startsWith("mono.") || c.contains("mscorlib") || c.contains("netstandard")
-    }
-
-    // Exact RVAs of the suggestions that came from a Unity/System row
-    // (UnityEngine / System assembly, or a class/namespace containing
-    // Unity/System). The UI MUST use this set — it cannot reproduce it from
-    // Suggestion.cls alone: UnityEngine.GameObject contains neither "unity"
-    // nor "system" in its class name, so a name-only check missed ~246 of
-    // the ~255 extras and only found 9 game classes named *UnityUI.
-    var unitySystemRvas: Set<Long> = emptySet()
-        private set
-
     fun suggestions(): List<Suggestion> {
         val all = ArrayList<Suggestion>()
-        val unity = HashSet<Long>()
-        forEachMethod { r ->
-            // No gate, no void: every row is classified, Unity/System rows are
-            // recorded in the unity set (the UI files them under "System"),
-            // and void functions never become suggestions.
-            val made = Hints.classify(r).filter { it.ret != "void" }
-            if (isUnitySystemRow(r)) made.forEach { unity.add(it.rva) }
-            all.addAll(made)
-        }
-        unitySystemRvas = unity
+        forEachMethod { r -> all.addAll(Hints.classify(r).filter { it.ret != "void" }) } // void functions never become suggestions
         return Hints.rank(all)
     }
 
