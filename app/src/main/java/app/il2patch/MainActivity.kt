@@ -962,7 +962,7 @@ class MainActivity : AppCompatActivity() {
         bg {
             p.write(e.off, e.old)
             // Only touch the original file if this patch was written to it.
-            val ji = p.journal.indexOfLast { it.off == e.off }
+            val ji = p.journal.indexOfLast { it.off == e.off && it.old.contentEquals(e.old) && it.new.contentEquals(e.new) }
             if (ji >= 0) { if (p.journal[ji].through) writeThrough(e.off, e.old); p.journal.removeAt(ji) }
             history.remove(e)
             ui { refreshHistory(); renderSuggestions() }
@@ -2587,7 +2587,7 @@ class MainActivity : AppCompatActivity() {
     private fun queryName(uri: Uri): String {
         var n = "file.bin"
         contentResolver.query(uri, null, null, null, null)?.use { c ->
-            if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) n = c.getString(i) }
+            if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) n = c.getString(i) ?: n }
         }
         return n
     }

@@ -63,6 +63,7 @@ class ElfInfo(val is64: Boolean, val machine: Int, val segments: List<Segment>) 
                 if (head[0] != 0x7F.toByte() || head[1] != 'E'.code.toByte() ||
                     head[2] != 'L'.code.toByte() || head[3] != 'F'.code.toByte()
                 ) return null
+                if (head[5].toInt() != 1 || head[6].toInt() != 1) return null // only little-endian, ELF version 1 (every Android .so)
                 val is64 = head[4].toInt() == 2
                 if (is64 && n < 64) return null
                 val bb = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)

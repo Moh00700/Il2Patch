@@ -33,6 +33,7 @@ class ElfInfoTest {
         val b = ByteBuffer.allocate(120).order(ByteOrder.LITTLE_ENDIAN)
         b.put(0, 0x7F); b.put(1, 'E'.code.toByte()); b.put(2, 'L'.code.toByte()); b.put(3, 'F'.code.toByte())
         b.put(4, 2)                 // 64-bit
+        b.put(5, 1); b.put(6, 1)    // little-endian, ELF version 1
         b.putShort(18, 0xB7.toShort())
         b.putLong(32, 64)           // e_phoff
         b.putShort(54, 56)          // e_phentsize
@@ -60,5 +61,13 @@ class ElfInfoTest {
             f.writeBytes(ByteArray(10))
             Assert.assertNull(ElfInfo.parse(f))
         } finally { f.delete() }
+    }
+
+    @Test fun rejectsBigEndianElf() {
+        val b = ByteArray(120)
+        b[0] = 0x7F; b[1] = 'E'.code.toByte(); b[2] = 'L'.code.toByte(); b[3] = 'F'.code.toByte()
+        b[4] = 2; b[5] = 2; b[6] = 1   // EI_DATA = 2 (big-endian)
+        val f = File.createTempFile("il2patch", ".elf")
+        try { f.writeBytes(b); Assert.assertNull(ElfInfo.parse(f)) } finally { f.delete() }
     }
 }
