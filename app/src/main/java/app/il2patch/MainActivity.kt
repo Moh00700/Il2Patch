@@ -729,6 +729,24 @@ class MainActivity : AppCompatActivity() {
     private fun ui(block: () -> Unit) { runOnUiThread { if (!isFinishing && !isDestroyed) block() } } // a dialog/snackbar after Back would crash
     private fun show(v: TextView, s: String) { runOnUiThread { v.text = s } }
     private fun setStatus(s: String) { st.status = s; runOnUiThread { statusText.text = s } }
+    private fun logError(what: String, e: Throwable) {
+        log(what + ": " + e + "\n" + e.stackTrace.take(12).joinToString("\n") { "    at $it" })
+    }
+    private fun copyToClipboard(label: String, text: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    }
+    // Everything useful for a bug report. File NAMES only: no paths, no URIs.
+    private fun diagnosticsText(): String {
+        val sb = StringBuilder()
+        sb.append("Il2Patch v").append(appVersion()).append("  |  Android ").append(Build.VERSION.RELEASE)
+            .append(" (API ").append(Build.VERSION.SDK_INT).append(")  |  ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
+        sb.append("File: ").append(st.srcName.ifEmpty { "none" }).append("  |  Metadata: ").append(st.metaName.ifEmpty { "none" }).append('\n')
+        st.elf?.let { sb.append("Library: ").append(it.archName()).append('\n') }
+        if (st.dumpReport.isNotBlank()) sb.append("\n--- Analyse report ---\n").append(st.dumpReport).append('\n')
+        if (st.log.isNotBlank()) sb.append("\n--- Log (newest first) ---\n").append(st.log)
+        return sb.toString()
+    }
     private fun log(msg: String) { st.log = (msg + "\n" + st.log).take(20000) } // kept in memory; Files Info card shows the structured version
     // ---------- FILES INFO card (Start, under Undo all) ----------
     // Exact layout, in order:
@@ -1145,7 +1163,9 @@ class MainActivity : AppCompatActivity() {
     private fun bg(block: () -> Unit) {
         runOnUiThread { busy++; progress.visibility = View.VISIBLE }
         bgExec.execute {
-            try { block() } catch (e: Throwable) { toast("Error: ${e.message ?: e.javaClass.simpleName}"); log("Error: $e") }
+            try { block() }
+            catch (e: OutOfMemoryError) { toast("Not enough memory for this step. Close other apps and try again."); logError("Out of memory", e) }
+            catch (e: Throwable) { toast("Error: ${e.message ?: e.javaClass.simpleName}"); logError("Error", e) }
             finally { runOnUiThread { busy--; if (busy <= 0) progress.visibility = View.INVISIBLE } }
         }
     }
@@ -2040,8 +2060,7 @@ class MainActivity : AppCompatActivity() {
         }
         techBox.addView(btn("Copy report", 2) {
             val head = "Il2Patch v" + appVersion() + "  |  Android " + Build.VERSION.RELEASE + "  |  " + Build.MANUFACTURER + " " + Build.MODEL + "\n\n"
-            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                .setPrimaryClip(android.content.ClipData.newPlainText("Il2Patch report", head + raw))
+            copyToClipboard("Il2Patch report", head + raw)
             toast("Report copied")
         }.top(14))
     }
@@ -2423,6 +2442,7 @@ class MainActivity : AppCompatActivity() {
                 btn("GitHub: Moh00700/Il2Patch", 2) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(8),
                 btn("What's new", 2) { showChangelog(force = true) }.top(8),
                 btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(8),
+                btn("Copy diagnostics", 2) { copyToClipboard("Il2Patch diagnostics", diagnosticsText()); toast("Diagnostics copied") }.top(8),
                 btn("Open-source licences", 2) { showLicenses() }.top(8),
                 hint("Checks GitHub Releases for a newer build.").top(4).also { updateStatusText = it })
         )

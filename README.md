@@ -79,7 +79,8 @@ returns int  Getter: the game reads...
 
 | Control | What it does |
 |---|---|
-| **Analyse** | Scans all classes and methods. Takes 10-60 seconds on big games. |
+| **Analyse** | Scans the game's own classes and methods. Unity and .NET library code is skipped. Takes 10-60 seconds on big games. |
+| **Technical details** | A summary of what was found: metadata version, assemblies, type table. Problems are marked in colour. **Copy report** copies it, with your app and Android version, for a bug report. |
 | **Group / Category / Filter** | Narrow the list. Category lets you tick several. Filter: All / Patched / New. |
 | **Search suggestions** | Matches class, method, RVA, category and return type. Search history is kept. |
 | **Apply fix** | Patches right now. A Snackbar offers **Undo** for a few seconds. |
@@ -121,6 +122,7 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 | **Patch defaults** | Use RVA by default. |
 | **Falling effects** | Turn the falling gems / coins animation on or off. |
 | **Clear cache** | Deletes metadata and APK copies the app keeps. Game saves are not touched. |
+| **Copy diagnostics** | Copies the app version, device, file names, the last analyser report and the recent log, for a bug report. |
 | **Open-source licences** | Shows the licences of the libraries and fonts the app uses. |
 | **Check for updates** | Looks for a newer release on GitHub. This is the only thing the app uses the internet for. |
 
@@ -173,6 +175,7 @@ Il2Patch guesses from **function NAMES only**. It does NOT read the game's logic
 | Problem | Fix |
 |---|---|
 | **Analyse finds nothing** | Use the `global-metadata.dat` from the SAME version of the game. |
+| **Analyse fails or something breaks** | Open **Technical details > Copy report**, or **Settings > Copy diagnostics**, and send it with your issue. It lists the app and Android version, the file names, the analyser report and the recent log. It contains no file paths. |
 | **Apply fix does nothing in-game** | The game may not use that getter, or checks server-side. Try another function or use Ghidra. |
 | **Game crashes after patch** | Undo the last patch. You patched something the game needs (e.g. `Save()` or `Debug()`). |
 | **Patch says "runs past end"** | The address is wrong. Check the RVA switch: ON = address from Find, OFF = raw file offset. |
