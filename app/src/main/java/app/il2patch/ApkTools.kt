@@ -159,6 +159,12 @@ object ApkTools {
         }
     }
 
+    private fun crcOf(f: File): Long {
+        val c = CRC32(); val b = ByteArray(1 shl 16)
+        f.inputStream().use { i -> while (true) { val n = i.read(b); if (n < 0) break; c.update(b, 0, n) } }
+        return c.value
+    }
+
     /**
      * Split bundle: copies every entry, replaces [entryName] inside the APK [innerName] with
      * [newData], and re-signs EVERY APK in the bundle with this device's key. Android only
@@ -188,7 +194,10 @@ object ApkTools {
                             zf.getInputStream(e).use { i -> tmpIn.outputStream().use { o -> i.copyTo(o) } }
                             if (e.name == innerName) buildSignedApk(context, tmpIn, entryName, newData, tmpOut, progress)
                             else buildSignedApk(context, tmpIn, null, null, tmpOut) { }
-                            zos.putArchiveEntry(ZipArchiveEntry(e.name))
+                            // Keep the original storage method (bundles usually ship inner APKs uncompressed).
+                            val ne = ZipArchiveEntry(e.name)
+                            if (e.method == ZipEntry.STORED) { ne.method = ZipEntry.STORED; ne.size = tmpOut.length(); ne.crc = crcOf(tmpOut) }
+                            zos.putArchiveEntry(ne)
                             tmpOut.inputStream().use { it.copyTo(zos) }
                             zos.closeArchiveEntry()
                         } else {

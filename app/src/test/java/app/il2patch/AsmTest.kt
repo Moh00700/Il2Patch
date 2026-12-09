@@ -48,7 +48,7 @@ class AsmTest {
     @Test fun arm64RejectsBadInput() {
         assertAsmError { Asm.assemble("", true) }
         assertAsmError { Asm.assemble("blah w0, w1", true) }
-        assertAsmError { Asm.assemble("mov w0, #70000", true) }   // does not fit 16 bits
+        assertAsmError { Asm.assemble("mov w0, #4294967296", true) }   // does not fit 32 bits
         assertAsmError { Asm.assemble("mov w99, #1", true) }
         assertAsmError { Asm.assemble("mov w0, #zzz", true) }
     }
@@ -117,5 +117,15 @@ class AsmTest {
 
     @Test fun arm32RejectsArm64Registers() {
         assertAsmError { Asm.assemble("mov w0, #1", false) }
+    }
+
+    @Test fun bigMovBecomesMovzPlusMovk() {
+        // 70000 = 0x11170: movz w0,#0x1170 ; movk w0,#1,lsl #16
+        Assert.assertArrayEquals(bytes(0x00, 0x2E, 0x82, 0x52, 0x20, 0x00, 0xA0, 0x72), Asm.assemble("mov w0, #70000", true))
+    }
+
+    @Test fun bigMovMatchesReturnInt() {
+        val viaMov = Asm.assemble("mov w0, #70000; ret", true)
+        Assert.assertArrayEquals(Asm.assemble("return int 70000", true), viaMov)
     }
 }

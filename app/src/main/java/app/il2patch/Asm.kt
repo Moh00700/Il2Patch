@@ -179,6 +179,11 @@ object Asm {
                 val v = imm(t.getOrNull(2))
                 var shift = 0
                 if (t.size >= 5 && t[3] == "lsl") shift = imm(t[4]).toInt()
+                // A plain "mov" whose value does not fit one instruction becomes movz + movk (like "return int").
+                if (t[0] == "mov" && shift == 0 && (v > 0xFFFF || v < -0x10000L)) {
+                    if (!r.first && (v > 0xFFFFFFFFL || v < -0x80000000L)) throw AsmError("immediate does not fit 32 bits (use an x register)")
+                    return load64(r.first, r.second, v).toIntArray()
+                }
                 return intArrayOf(movImm(if (t[0] == "movk") "movk" else "mov", r.first, r.second, v, shift))
             }
             "reti" -> {
