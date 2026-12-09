@@ -5,3 +5,13 @@ local.properties
 *.iml
 captures/
 .DS_Store
+
+# Game files must never be committed
+*.so
+*.dat
+*.apk
+*.apks
+*.xapk
+*.zip
+global-metadata*
+libil2cpp*

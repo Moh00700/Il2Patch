@@ -487,18 +487,8 @@ object Hints {
         return out
     }
 
-    fun rank(all: List<Suggestion>): List<Suggestion> {
-        val perCat = HashMap<String, Int>()
-        val sorted = all.filter { it.score > 0 }.sortedWith(
+    fun rank(all: List<Suggestion>): List<Suggestion> =
+        all.filter { it.score > 0 }.sortedWith(
             compareByDescending<Suggestion> { it.score }.thenBy { it.cls }.thenBy { it.method }
         )
-        val out = ArrayList<Suggestion>()
-        for (s in sorted) {
-            val n = perCat.getOrElse(s.category) { 0 }
-            if (n >= 400) continue
-            perCat[s.category] = n + 1
-            out.add(s)
-        }
-        return out
-    }
 }
