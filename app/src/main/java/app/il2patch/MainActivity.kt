@@ -76,6 +76,8 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_IMPORT_PROFILE = 10
         private const val REQ_EXPORT_PRESET = 11
         private const val REQ_IMPORT_PRESET = 12
+        private const val REQ_EXPORT_SMART = 13
+        private const val REQ_IMPORT_SMART = 14
     }
 
     private val st = AppState
@@ -187,6 +189,9 @@ class MainActivity : AppCompatActivity() {
     }
     private val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
     private val patchedKeys = HashSet<String>() // 11. patched-this-session markers
+    private val appliedSugs = LinkedHashMap<String, Suggestion>() // same, kept whole so a smart profile can be saved
+    private fun markPatched(s: Suggestion) { patchedKeys.add(sugKey(s)); patchedRvas.add(s.rva); appliedSugs[sugKey(s)] = s }
+    private fun clearPatched() { patchedKeys.clear(); patchedRvas.clear(); appliedSugs.clear() }
     private val patchedRvas = HashSet<Long>() // same, by RVA — patching from the Patch tab (by address) never added a sugKey, so New showed everything
     private lateinit var historyList: LinearLayout // Start: patch history rows
     private lateinit var clearHistoryBtn: MaterialButton // Start: hidden when history is empty
@@ -788,7 +793,7 @@ class MainActivity : AppCompatActivity() {
                     st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
                     st.patcher = null; st.elf = null; st.apkFile = null; st.apkEntry = null; st.bundleFile = null; st.bundleInner = null
                     st.srcUri = null; st.srcName = ""; st.metaFile = null; st.metaName = ""
-                    history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null; selectedKeys.clear()
+                    history.clear(); clearPatched(); lastPatch = null; selectedKeys.clear()
                     File(cacheDir, "input.apk").delete(); File(cacheDir, "input.bundle").delete()
                     clearMetaCopies()
                     prefs.edit().remove("last_meta_path").remove("last_meta_name").apply() // a closed game's metadata must not come back with the next file
@@ -890,7 +895,7 @@ class MainActivity : AppCompatActivity() {
         bg {
             FileInputStream(b).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Restoring backup") } }
             st.patcher = Patcher(work)
-            history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
+            history.clear(); clearPatched(); lastPatch = null
             ui { refreshFilesInfo(); refreshHistory(); renderSuggestions(); refreshRecent() }
             val uri = st.srcUri
             var note = ""
@@ -1021,7 +1026,7 @@ class MainActivity : AppCompatActivity() {
                     if (off < 0 || off + data.size > p.size()) continue
                     val old = applyOne(p, off, data, auto, s.cls + "." + s.method) // history recorded inside applyOne
                     recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
-                    patchedKeys.add(sugKey(s)); patchedRvas.add(s.rva); done++
+                    markPatched(s); done++
                 } catch (e: Exception) { log("Patch selected: ${s.method} failed: ${e.message}") }
             }
             selectedKeys.clear()
@@ -1852,6 +1857,11 @@ class MainActivity : AppCompatActivity() {
         // 9. Patch every ticked suggestion in one go. 6. Recently patched, one tap to reuse.
         patchSelectedBtn = btn("Patch selected", 2) { patchSelected() }
         recentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val profCard = card(
+            title("Smart profiles"),
+            subtitle("Save what you patched by function name. After a game update, run Analyse and apply it again; addresses are found automatically."),
+            row(btn("Save", 2) { saveSmartProfile() }, btn("Apply", 2) { applySmartProfile() }),
+            row(btn("Export", 2) { exportSmartProfile() }, btn("Import", 2) { pickText(REQ_IMPORT_SMART) }).top(4))
         val exp = card(
             title("Export"),
             subtitle("Save results as JSON so you can share them, compare two versions of a game, or keep a backup of what you found."),
@@ -1879,6 +1889,7 @@ class MainActivity : AppCompatActivity() {
             label("RECENTLY PATCHED", cPrimary()),
             card(title("Recently patched"), subtitle("Tap Use to fill one in again in Patch."),
                 recentList.top(4)),
+            label("PROFILES", cPrimary()), profCard,
             label("EXPORT", cPrimary()), exp
         )
         filterField.edit.addTextChangedListener(object : TextWatcher {
@@ -2176,7 +2187,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
     private fun filteredSuggestions(cat: String? = null, favs: Set<String> = favKeys()): List<Suggestion> {
-        val q = filterField.text.trim().lowercase()
+        val query = SmartProfile.Query.parse(filterField.text.trim())
+        val q = if (query.isEmpty) "" else "x"
         // 4. Typing a name searches ALL categories — a name search should never be
         //    hidden because its category chip is off. 5. Favorites also ignores chips.
         val ignoreCats = q.isNotEmpty() || showFavsOnly
@@ -2189,13 +2201,9 @@ class MainActivity : AppCompatActivity() {
                 (showFavsOnly.not() || sugKey(it) in favs) &&
                 (q.isEmpty() || run {
                     val rvaHex = "%X".format(it.rva).lowercase()
-                    val qNo0x = q.removePrefix("0x")
-                    (it.cls + "." + it.method).lowercase().contains(q) ||
-                    it.cls.lowercase().contains(q) || it.method.lowercase().contains(q) ||
-                    it.category.lowercase().contains(q) || it.kind.lowercase().contains(q) ||
-                    it.value.lowercase().contains(q) || it.ret.lowercase().contains(q) ||
-                    rvaHex.contains(qNo0x) ||
-                    whyText(it).lowercase().contains(q) || (it.note ?: "").lowercase().contains(q)
+                    val hay = (it.cls + "." + it.method + " " + it.category + " " + it.kind + " " + it.value + " " + it.ret + " " +
+                        whyText(it) + " " + (it.note ?: "")).lowercase()
+                    query.matches(hay, rvaHex)
                 }) &&
                 (findFilterMode == 0 || (findFilterMode == 1 && (sugKey(it) in patchedKeys || it.rva in patchedRvas)) || (findFilterMode == 2 && sugKey(it) !in patchedKeys && it.rva !in patchedRvas))
         }.distinctBy { it.rva } // safety net: even if a stale list ever contains a dup RVA, render it once
@@ -2209,7 +2217,7 @@ class MainActivity : AppCompatActivity() {
         val auto = autoSwitch.isChecked
         bg {
             val old = applyOne(p, off, data, auto, s.cls + "." + s.method)
-            patchedKeys.add(sugKey(s)); patchedRvas.add(s.rva)
+            markPatched(s)
             recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
             log("0x%X  %s.%s -> %s  (was %s)".format(off, s.cls, s.method, s.patch(), Hex.fmt(old)))
             setStatus("${p.journal.size} change(s) this session")
@@ -2256,7 +2264,7 @@ class MainActivity : AppCompatActivity() {
                 val data = try { Asm.assemble(s.patch(), is64()) } catch (_: Exception) { skipped++; continue }
                 if (off == null || off < 0 || off + data.size > p.size()) { skipped++; continue }
                 applyOne(p, off, data, auto, s.cls + "." + s.method)
-                patchedKeys.add(sugKey(s)); patchedRvas.add(s.rva)
+                markPatched(s)
                 recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
                 applied++
             }
@@ -2609,6 +2617,20 @@ class MainActivity : AppCompatActivity() {
                 val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
                 ui { importProfileJson(text) }
             }
+            REQ_EXPORT_SMART -> {
+                val j = pendingSmartExport ?: return
+                bg { (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { it.write(j.toString(2).toByteArray(Charsets.UTF_8)) }; toast("Profile exported") }
+            }
+            REQ_IMPORT_SMART -> bg {
+                val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
+                try {
+                    val j = JSONObject(text); val name = j.getString("name")
+                    if (name.isBlank() || j.getJSONArray("entries").length() == 0) return@bg toast("That file is not a smart profile")
+                    entriesOf(j) // validates every entry
+                    val l = smartProfiles(); l.removeAll { it.optString("name") == name }; l.add(j); saveSmartProfiles(l)
+                    toast("Imported smart profile: $name")
+                } catch (e: Exception) { toast("Not a smart profile file: ${e.message}") }
+            }
             REQ_EXPORT_PRESET -> {
                 val j = pendingPresetExport ?: return
                 bg { (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { it.write(j.toString(2).toByteArray(Charsets.UTF_8)) }; toast("Preset exported") }
@@ -2648,7 +2670,7 @@ class MainActivity : AppCompatActivity() {
         bg {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
             // New file: drop the previous game's undo history so it can't be written into this one.
-            history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
+            history.clear(); clearPatched(); lastPatch = null
             ui { showTech(""); sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }
             readOnlyWarned = false
             val name = queryName(uri); st.srcUri = uri; st.srcName = name; st.patcher = null
@@ -2882,6 +2904,73 @@ class MainActivity : AppCompatActivity() {
             show(returnResult, msg.format(off, Hex.fmt(old), Hex.fmt(data)))
             log("0x%X  return %s %s".format(off, type, valueTxt)); setStatus("${p.journal.size} change(s) this session")
         }
+    }
+    // ---------- SMART PROFILES: patches remembered by class + method name, not address ----------
+    // The old profiles above store raw addresses and break on a game update. These store the
+    // function names, so after an update Analyse once, then "Apply profile" patches the same
+    // functions at their new addresses. Functions that no longer exist are listed, never guessed.
+    private fun smartProfiles(): MutableList<JSONObject> =
+        try { val a = org.json.JSONArray(prefs.getString("smart_profiles", "[]") ?: "[]"); MutableList(a.length()) { a.getJSONObject(it) } }
+        catch (_: Exception) { mutableListOf() }
+    private fun saveSmartProfiles(l: List<JSONObject>) { prefs.edit().putString("smart_profiles", org.json.JSONArray(l).toString()).apply() }
+    private fun entriesOf(j: JSONObject): List<ProfileEntry> {
+        val a = j.getJSONArray("entries")
+        return List(a.length()) { val o = a.getJSONObject(it)
+            ProfileEntry(o.getString("cls"), o.getString("method"), o.optString("params"), o.optString("ret"), o.getString("kind"), o.getString("value")) }
+    }
+    private fun saveSmartProfile() {
+        val list = appliedSugs.values.toList()
+        if (list.isEmpty()) return toast("Patch some suggestions first. A profile remembers what you patched in Find.")
+        val labels = list.map { "${it.cls}.${it.method} → ${it.patch()}" }.toTypedArray()
+        val checked = BooleanArray(list.size) { true }
+        val input = EditText(this).apply { hint = "Profile name, e.g. Gems + no ads"; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        MaterialAlertDialogBuilder(this).setTitle("Save smart profile").setView(input)
+            .setMultiChoiceItems(labels, checked) { _, i, c -> checked[i] = c }
+            .setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) return@setPositiveButton toast("Type a name first")
+                val chosen = list.filterIndexed { i, _ -> checked[i] }
+                if (chosen.isEmpty()) return@setPositiveButton toast("Tick at least one patch")
+                val arr = org.json.JSONArray()
+                for (s in chosen) arr.put(JSONObject().put("cls", s.cls).put("method", s.method).put("params", s.params).put("ret", s.ret).put("kind", s.kind).put("value", s.value))
+                val j = JSONObject().put("name", name).put("app", "Il2Patch").put("game", st.srcName).put("saved", System.currentTimeMillis()).put("entries", arr)
+                val l = smartProfiles(); l.removeAll { it.optString("name") == name }; l.add(j); saveSmartProfiles(l)
+                toast("Saved \"$name\" with ${chosen.size} patch(es)")
+            }.setNegativeButton("Cancel", null).show()
+    }
+    private fun applySmartProfile() {
+        val l = smartProfiles(); if (l.isEmpty()) return toast("No smart profiles yet")
+        if (st.dump == null || st.suggestions.isEmpty()) return toast("Run Analyse first, then apply a profile")
+        if (st.patcher == null) return toast("Open a file first")
+        MaterialAlertDialogBuilder(this).setTitle("Apply smart profile")
+            .setItems(l.map { it.optString("name") + "  •  " + it.getJSONArray("entries").length() }.toTypedArray()) { _, i ->
+                val j = l[i]; val r = SmartProfile.resolve(entriesOf(j), st.suggestions)
+                if (r.matched.isEmpty()) {
+                    MaterialAlertDialogBuilder(this).setTitle("Nothing matched")
+                        .setMessage("None of the ${r.missing.size} functions in this profile exist in the loaded game. Is it the same game?").setPositiveButton("OK", null).show()
+                    return@setItems
+                }
+                val msg = StringBuilder("Will patch ${r.matched.size}:\n")
+                r.matched.take(30).forEach { (e, s) -> msg.append("\n${s.cls}.${s.method} → ${e.kind.ifEmpty { "ret" }} ${e.value}") }
+                if (r.matched.size > 30) msg.append("\n… and ${r.matched.size - 30} more")
+                if (r.missing.isNotEmpty()) { msg.append("\n\nNot found, skipped (${r.missing.size}):"); r.missing.take(15).forEach { msg.append("\n${it.cls}.${it.method}") } }
+                MaterialAlertDialogBuilder(this).setTitle("Apply \"${j.optString("name")}\"?").setMessage(msg.toString())
+                    .setPositiveButton("Patch ${r.matched.size}") { _, _ -> applyAllInCategory(r.matched.map { (e, s) -> SmartProfile.withSavedValue(e, s) }) }
+                    .setNegativeButton("Cancel", null).show()
+            }.setNeutralButton("Delete…") { _, _ ->
+                MaterialAlertDialogBuilder(this).setTitle("Delete a smart profile")
+                    .setItems(l.map { it.optString("name") }.toTypedArray()) { _, k -> val nl = smartProfiles(); nl.removeAt(k); saveSmartProfiles(nl); toast("Deleted profile") }
+                    .setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+    private var pendingSmartExport: JSONObject? = null
+    private fun exportSmartProfile() {
+        val l = smartProfiles(); if (l.isEmpty()) return toast("No smart profiles to export")
+        MaterialAlertDialogBuilder(this).setTitle("Export smart profile as .json")
+            .setItems(l.map { it.optString("name") }.toTypedArray()) { _, i ->
+                pendingSmartExport = l[i]
+                createDoc(REQ_EXPORT_SMART, "application/json", l[i].optString("name").replace(Regex("[^A-Za-z0-9._-]"), "_") + "_smart_profile.json")
+            }.setNegativeButton("Cancel", null).show()
     }
     // One menu instead of four profile buttons: named profiles inside the app, or as .json files.
     private fun showProfilesMenu() {
