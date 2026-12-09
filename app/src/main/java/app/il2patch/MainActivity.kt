@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
     private var gemsEnabled = true
     private lateinit var metaText: TextView
     private lateinit var sumText: TextView
-    private lateinit var dumpSummary: TextView
+    private lateinit var techBox: LinearLayout // Find: the technical-details report, shown as a tidy table
     // (catGroup removed — Find chips are plain buttons now, selection lives in selectedCats)
     private val cats = listOf(
         "Resources", "Ads", "Premium", "Unlocks", "Timers", "Tutorial", "Achievements", "God Mode", "Damage",
@@ -775,7 +775,7 @@ class MainActivity : AppCompatActivity() {
                     clearMetaCopies()
                     prefs.edit().remove("last_meta_path").remove("last_meta_name").apply() // a closed game's metadata must not come back with the next file
                     ui {
-                        refreshHistory(); renderSuggestions(); sumText.text = summaryLine(); dumpSummary.text = ""
+                        refreshHistory(); renderSuggestions(); sumText.text = summaryLine(); showTech("")
                         if (::metaText.isInitialized) metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."
                         refreshHint(); refreshFilesInfo(); refreshPatchSelectedBtn()
                     }
@@ -1763,23 +1763,22 @@ class MainActivity : AppCompatActivity() {
         // Finished Analysing line: ONE row, no wrap, no scroll, never out of the card border.
         // Single line + END ellipsize, so even a huge count stays inside the card.
         sumText = tv(summaryLine(), MR.style.TextAppearance_Material3_BodyLarge).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); maxLines = 1; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; textSize = 15f }
-        dumpSummary = hint(if (st.dumpReport.isEmpty()) "" else st.dumpReport).apply {
-            typeface = fontMono(); textSize = 11f; setTextIsSelectable(true); visibility = View.GONE
-        }
+        techBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        showTech(st.dumpReport)
         cancelAnalyzeBtn = btn("Cancel", 3) { cancelAnalyze = true; toast("Cancelling Analyse…") }.apply { visibility = View.GONE }
         // Toggle buttons flip their own label: Show -> Hide and back, same as Show / Hide.
         // var + captured ref: btn()'s click lambda takes no view argument, so `it` would not compile here.
         var techBtn: MaterialButton? = null
         techBtn = btn("Show technical details", 2) {
-            toggle(dumpSummary)
-            techBtn?.text = if (dumpSummary.visibility == View.VISIBLE) "Hide technical details" else "Show technical details"
+            toggle(techBox)
+            techBtn?.text = if (techBox.visibility == View.VISIBLE) "Hide technical details" else "Show technical details"
         }
         techDetailsBtn = techBtn!!
         val run = card(
             title("Analyse"),
             subtitle("Finds the methods that control gems, coins, ads, premium and more. Names are hints — always test in-game."),
             row(btn("Analyse", 0) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
-            techBtn!!.top(8), dumpSummary.top(8))
+            techBtn!!.top(8), techBox.top(8))
         // GROUP / CATEGORY / FILTER are DROPDOWNS in ONE card, identical to the live demo.
         selectedCats.clear(); selectedCats.addAll(groupCats()) // default: all categories of the group
         val groupNames = listOf("All") + chipGroups.keys.toList()
@@ -1993,6 +1992,59 @@ class MainActivity : AppCompatActivity() {
         if (!::patchSelectedBtn.isInitialized) return
         patchSelectedBtn.text = if (selectedKeys.isEmpty()) "Patch selected" else "Patch selected (${selectedKeys.size})"
     }
+    // Technical details as a tidy table: labelled summary rows, an assemblies list (problems first), notes.
+    private fun showTech(raw: String) {
+        techBox.removeAllViews()
+        if (raw.isBlank()) return
+        val p = TechReport.parse(raw)
+        val mono = fontMono()
+        fun cell(t: String, color: Int, size: Float = 12f, bold: Boolean = false) = tv(t, MR.style.TextAppearance_Material3_BodySmall).apply {
+            typeface = if (bold) Typeface.create(mono, Typeface.BOLD) else mono; textSize = size; setTextColor(color)
+        }
+        fun kv(k: String, v: String) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, dp(3))
+            addView(tv(k, MR.style.TextAppearance_Material3_BodySmall).apply { setTextColor(cOnVariant()); textSize = 12.5f },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.42f))
+            addView(cell(v, cOnSurface()), LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.58f))
+        }
+        if (!p.ok) {
+            techBox.addView(label("Analysis failed", cError()))
+            techBox.addView(cell(p.raw, cOnSurface(), 11.5f).apply { setTextIsSelectable(true) }.top(6))
+        } else {
+            techBox.addView(label("Summary"))
+            for (row in p.summary) techBox.addView(kv(row.key, row.value))
+            if (p.assemblies.isNotEmpty()) {
+                val bad = p.assemblies.count { it.status != "ok" }
+                techBox.addView(label("Assemblies  ·  " + p.assemblies.size + if (bad > 0) "  ·  $bad with problems" else "").top(14))
+                for (a in TechReport.sorted(p.assemblies)) {
+                    val col = when (a.status) { "ok" -> cSuccess(); "differs" -> cWarning(); else -> cError() }
+                    val right = when (a.status) {
+                        "ok" -> String.format(java.util.Locale.US, "%,d", a.methods)
+                        "differs" -> "count differs"
+                        else -> "not found"
+                    }
+                    techBox.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(3), 0, dp(3))
+                        addView(cell("●", col, 10f), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
+                        addView(cell(a.name.removeSuffix(".dll"), cOnSurface()).apply {
+                            maxLines = 1; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        addView(cell(right, if (a.status == "ok") cOnVariant() else col), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
+                    })
+                }
+            }
+            if (p.notes.isNotEmpty()) {
+                techBox.addView(label("Notes").top(14))
+                for (t in p.notes) techBox.addView(cell(t, cWarning(), 12f).top(4))
+            }
+        }
+        techBox.addView(btn("Copy report", 2) {
+            val head = "Il2Patch v" + appVersion() + "  |  Android " + Build.VERSION.RELEASE + "  |  " + Build.MANUFACTURER + " " + Build.MODEL + "\n\n"
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Il2Patch report", head + raw))
+            toast("Report copied")
+        }.top(14))
+    }
     private fun paintFilterButtons() {
         // All / Patched / New is a dropdown now; void functions are never suggested.
     }
@@ -2083,7 +2135,7 @@ class MainActivity : AppCompatActivity() {
                 st.dumpReport = "Done.\n" + an.diag.toString()
                 setStatus("Analysing done: ${an.resolvedMethods} methods")
                 log("Analysing done: ${an.resolvedMethods} methods, ${sg.size} suggestions")
-                ui { sumText.text = summaryLine(); dumpSummary.text = st.dumpReport; sugLimit = 25; renderSuggestions(); refreshHint(); refreshFilesInfo()
+                ui { sumText.text = summaryLine(); showTech(st.dumpReport); sugLimit = 25; renderSuggestions(); refreshHint(); refreshFilesInfo()
                     toast("Analysed: ${sg.size} suggestions") }
             } catch (e: AnalyzeCancelled) {
                 // 3. Cancelled: throw from the callback stops the analyzer loop early,
@@ -2094,7 +2146,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 val rep = "Analysing failed:\n" + (e.message ?: e.toString()) + "\n\n" + (an?.diag ?: "")
                 st.dumpReport = rep; setStatus("Analysing failed"); log(rep); an?.close()
-                ui { sumText.text = "Analysing failed. Details below."; dumpSummary.text = rep; dumpSummary.visibility = View.VISIBLE }
+                ui { sumText.text = "Analysing failed. Details below."; showTech(rep); techBox.visibility = View.VISIBLE }
             }
             } finally { analyzing = false; PatchService.stop(this); ui { if (::cancelAnalyzeBtn.isInitialized) cancelAnalyzeBtn.visibility = View.GONE } }
         }
@@ -2395,7 +2447,7 @@ class MainActivity : AppCompatActivity() {
             File(cacheDir, "update").deleteRecursively()
             prefs.edit().remove("last_meta_path").remove("last_meta_name").apply()
             File(cacheDir, "input.apk").delete(); File(cacheDir, "signed.apk").delete(); File(cacheDir, "input.bundle").delete(); for (n in listOf("probe.apk", "unsigned.apk", "bundle_in.apk", "bundle_out.apk")) File(cacheDir, n).delete(); st.bundleFile = null; st.bundleInner = null
-            ui { metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."; sumText.text = summaryLine(); dumpSummary.text = ""; renderSuggestions(); refreshFilesInfo() }
+            ui { metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."; sumText.text = summaryLine(); showTech(""); renderSuggestions(); refreshFilesInfo() }
             setStatus("Cache cleared."); toast("Cache cleared")
         }
     }
@@ -2416,7 +2468,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun restore(b: Bundle?) {
         refreshFilesInfo()
-        dumpSummary.text = st.dumpReport; refreshHint(); if (b == null) return
+        showTech(st.dumpReport); refreshHint(); if (b == null) return
         offsetField.text = b.getString("off") ?: ""; bytesField.text = b.getString("bytes") ?: ""
         lenField.text = b.getString("len") ?: "64"; valueField.text = b.getString("value") ?: ""
         batchField.text = b.getString("batch") ?: ""; patternField.text = b.getString("pattern") ?: ""
@@ -2577,7 +2629,7 @@ class MainActivity : AppCompatActivity() {
             st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
             // New file: drop the previous game's undo history so it can't be written into this one.
             history.clear(); patchedKeys.clear(); patchedRvas.clear(); lastPatch = null
-            ui { dumpSummary.text = ""; sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }
+            ui { showTech(""); sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }
             readOnlyWarned = false
             val name = queryName(uri); st.srcUri = uri; st.srcName = name; st.patcher = null
             prefs.edit().putString("last_uri", uri.toString()).putString("last_name", name).apply() // 12. remember last game
