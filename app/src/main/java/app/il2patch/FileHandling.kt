@@ -395,7 +395,7 @@ internal fun MainActivity.extractEntry(name: String) {
 /** One-line warning for library types the patcher cannot handle well, or null when all is fine. */
 internal fun archNote(e: ElfInfo): String? = when {
     !e.isPatchableArch -> "${e.abiName() ?: e.archName()} libraries cannot be patched with ARM code. Patching is turned off for this file."
-    e.machine == 0x28 -> "32-bit ARM: patches are written as ARM code, but most functions here are Thumb. Use the arm64-v8a library if the APK has one."
+    e.machine == 0x28 -> "32-bit ARM: Thumb functions are patched with Thumb code. Run Analyse first so each function's mode is known; arm64-v8a is the safer choice if the APK has it."
     else -> null
 }
 

@@ -96,7 +96,7 @@ internal fun MainActivity.previewBytes() {
     val p = st.patcher ?: return toast("Open a file first")
     val v = parseHexLong(offsetField.text) ?: return toast("Offset must be hex")
     val off = toFileOffset(v, rvaSwitch.isChecked) ?: return toast("Address is not inside the file")
-    val data = try { resolveBytes(bytesField.text) } catch (e: Exception) { return toast("Bytes: ${e.message}") }
+    val data = try { resolveBytes(bytesField.text, thumbFor(v, rvaSwitch.isChecked)) } catch (e: Exception) { return toast("Bytes: ${e.message}") }
     if (off < 0 || off + data.size > p.size()) return toast("Patch runs past the end of the file")
     val old = p.read(off, data.size)
     show(patchResult, "Preview — NOT written yet\nfile offset 0x%X\nold: %s\nnew: %s".format(off, Hex.fmt(old), Hex.fmt(data)))
@@ -107,7 +107,7 @@ internal fun MainActivity.previewValue() {
     val v = parseHexLong(offsetField.text) ?: return toast("Offset must be hex")
     val off = toFileOffset(v, rvaSwitch.isChecked) ?: return toast("Address is not inside the file")
     val type = selectedType(); val valueTxt = valueField.text.trim()
-    val data = try { Asm.returnValue(type, valueTxt, is64()) } catch (e: Exception) { return toast("Value: ${e.message}") }
+    val data = try { Asm.returnValue(type, valueTxt, is64(), thumbFor(v, rvaSwitch.isChecked)) } catch (e: Exception) { return toast("Value: ${e.message}") }
     if (off < 0 || off + data.size > p.size()) return toast("Patch runs past the end of the file")
     val old = p.read(off, data.size)
     show(returnResult, "Preview — NOT written yet\nFunction would return $type $valueTxt\nold: %s\nnew: %s".format(Hex.fmt(old), Hex.fmt(data)))
@@ -251,13 +251,27 @@ internal fun MainActivity.patchPage(): ScrollView {
 
 internal fun MainActivity.is64() = st.elf?.machine != 0x28
 
+/**
+ * 32-bit ARM only: should patch code at [addr] be written as Thumb? Known functions (after Analyse)
+ * use their real mode. An unknown address defaults to Thumb, which il2cpp armv7 builds almost always use.
+ */
+internal fun MainActivity.thumbFor(addr: Long?, isRva: Boolean): Boolean {
+    if (is64()) return false
+    if (addr != null) {
+        val rva = if (isRva) addr else st.elf?.toVaddr(addr)
+        val known = rva?.let { st.dump?.thumbMode(it) }
+        if (known != null) return known
+    }
+    return true
+}
+
 internal fun MainActivity.parseHexLong(s: String): Long? = s.trim().removePrefix("0x").removePrefix("0X").toLongOrNull(16)
 
 internal fun MainActivity.toFileOffset(v: Long, rva: Boolean): Long? {
     val e = st.elf; return if (rva && e != null) e.toFile(v) else v
 }
 
-internal fun MainActivity.resolveBytes(text: String): ByteArray = Hex.parse(text) ?: Asm.assemble(text, is64())
+internal fun MainActivity.resolveBytes(text: String, thumb: Boolean = false): ByteArray = Hex.parse(text) ?: Asm.assemble(text, is64(), thumb)
 
 internal fun MainActivity.isWritable(uri: Uri): Boolean =
     checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED ||
@@ -306,7 +320,7 @@ internal fun MainActivity.doPatch() {
     val p = st.patcher ?: return toast("Open a file first")
     val v = parseHexLong(offsetField.text) ?: return toast("Offset must be hex")
     val off = toFileOffset(v, rvaSwitch.isChecked) ?: return toast("Address is not inside the file")
-    val data = try { resolveBytes(bytesField.text) } catch (e: Exception) { return toast("Bytes: ${e.message}") }
+    val data = try { resolveBytes(bytesField.text, thumbFor(v, rvaSwitch.isChecked)) } catch (e: Exception) { return toast("Bytes: ${e.message}") }
     if (off < 0 || off + data.size > p.size()) return toast("Patch runs past the end of the file")
     val auto = autoSwitch.isChecked
     bg {
@@ -322,7 +336,7 @@ internal fun MainActivity.doReturnValue() {
     val v = parseHexLong(offsetField.text) ?: return toast("Offset must be hex")
     val off = toFileOffset(v, rvaSwitch.isChecked) ?: return toast("Address is not inside the file")
     val type = selectedType(); val valueTxt = valueField.text.trim()
-    val data = try { Asm.returnValue(type, valueTxt, is64()) } catch (e: Exception) { return toast("Value: ${e.message}") }
+    val data = try { Asm.returnValue(type, valueTxt, is64(), thumbFor(v, rvaSwitch.isChecked)) } catch (e: Exception) { return toast("Value: ${e.message}") }
     if (off < 0 || off + data.size > p.size()) return toast("Patch runs past the end of the file")
     val auto = autoSwitch.isChecked
     bg {
@@ -340,7 +354,7 @@ internal fun MainActivity.runBatch(dry: Boolean) {
     val auto = autoSwitch.isChecked; val is64 = is64()
     bg {
         val out = ArrayList<String>(); var failed = 0
-        val (ops, errs) = Batch.parse(text, is64)
+        val (ops, errs) = Batch.parse(text, is64) { a -> thumbFor(a, rva) }
         for (e in errs) { failed++; out.add("ERR $e") }
         val planned = ArrayList<Pair<Batch.Op, Long>>()
         for (op in ops) {

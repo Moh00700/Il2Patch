@@ -847,6 +847,11 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
 
     // ------------------------------------------------------------------ iteration
 
+    // 32-bit ARM only: RVA -> true if that function is Thumb code, false if classic ARM.
+    private val codeMode = HashMap<Long, Boolean>()
+    /** null = this address is not a known function (or the library is not 32-bit). */
+    fun thumbMode(rva: Long): Boolean? = codeMode[rva]
+
     private fun buildRow(img: Int, t: Int, m: Int): MethodRow {
         val b = methodsOff + m * mSize
         val nameIdx = meta.getInt(b)
@@ -862,7 +867,12 @@ class Il2CppAnalyzer(private val metaFile: File, private val soFile: File) : Clo
             val idx = (token and 0xFFFFFFL).toInt() - 1
             if (idx >= 0 && idx < modCount[img]) {
                 var fn = elf.readPtr(mp + idx.toLong() * elf.w)
-                if (!elf.is64) fn = fn and 1L.inv()
+                if (!elf.is64) {
+                    // 32-bit ARM: bit 0 of a code pointer = "this function is Thumb code"
+                    val thumb = (fn and 1L) != 0L
+                    fn = fn and 1L.inv()
+                    if (fn > 0) codeMode[fn] = thumb
+                }
                 if (fn > 0) rva = fn
             }
         }

@@ -154,7 +154,7 @@ internal fun MainActivity.patchSelected() {
         for (s in chosen) {
             try {
                 val off = toFileOffset(s.rva, true) ?: continue
-                val data = Asm.assemble(s.patch(), is64())
+                val data = Asm.assemble(s.patch(), is64(), thumbFor(s.rva, true))
                 if (off < 0 || off + data.size > p.size()) continue
                 val old = applyOne(p, off, data, auto, s.cls + "." + s.method) // history recorded inside applyOne
                 recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
@@ -486,7 +486,7 @@ internal fun MainActivity.filteredSuggestions(cat: String? = null, favs: Set<Str
 internal fun MainActivity.quickApply(s: Suggestion, done: () -> Unit) {
     val p = st.patcher ?: return toast("Open a file first")
     val off = toFileOffset(s.rva, true) ?: return toast("Address is not inside the file")
-    val data = try { Asm.assemble(s.patch(), is64()) } catch (e: Exception) { return toast("Value: ${e.message}") }
+    val data = try { Asm.assemble(s.patch(), is64(), thumbFor(s.rva, true)) } catch (e: Exception) { return toast("Value: ${e.message}") }
     if (off < 0 || off + data.size > p.size()) return toast("Patch runs past the end of the file")
     val auto = autoSwitch.isChecked
     bg {
@@ -538,7 +538,7 @@ internal fun MainActivity.applyAllInCategory(list: List<Suggestion>) {
         var applied = 0; var skipped = 0
         for (s in list) {
             val off = toFileOffset(s.rva, true)
-            val data = try { Asm.assemble(s.patch(), is64()) } catch (_: Exception) { skipped++; continue }
+            val data = try { Asm.assemble(s.patch(), is64(), thumbFor(s.rva, true)) } catch (_: Exception) { skipped++; continue }
             if (off == null || off < 0 || off + data.size > p.size()) { skipped++; continue }
             applyOne(p, off, data, auto, s.cls + "." + s.method)
             markPatched(s)

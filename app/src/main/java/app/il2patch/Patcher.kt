@@ -204,7 +204,8 @@ object Batch {
         val new: ByteArray
     )
 
-    fun parse(text: String, is64: Boolean): Pair<List<Op>, List<String>> {
+    /** [thumbAt] says whether code at an address is Thumb (32-bit ARM); null = unknown address (find lines). */
+    fun parse(text: String, is64: Boolean, thumbAt: (Long?) -> Boolean = { false }): Pair<List<Op>, List<String>> {
         val ops = ArrayList<Op>()
         val errs = ArrayList<String>()
         val arrow = Regex("\\s*(=>|->)\\s*")
@@ -232,7 +233,9 @@ object Batch {
                         ?: throw IllegalArgumentException("old bytes must be hex")
                     newTxt = right.substring(m.range.last + 1)
                 }
-                val nb = Hex.parse(newTxt) ?: Asm.assemble(newTxt, is64)
+                val addr: Long? = if (left.lowercase().startsWith("find ")) null
+                    else left.removePrefix("0x").removePrefix("0X").toLongOrNull(16)
+                val nb = Hex.parse(newTxt) ?: Asm.assemble(newTxt, is64, !is64 && thumbAt(addr))
 
                 if (left.lowercase().startsWith("find ")) {
                     val fm = findRe.find(left) ?: throw IllegalArgumentException("bad find syntax")

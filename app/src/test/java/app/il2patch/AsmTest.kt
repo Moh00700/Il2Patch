@@ -128,4 +128,33 @@ class AsmTest {
         val viaMov = Asm.assemble("mov w0, #70000; ret", true)
         Assert.assertArrayEquals(Asm.assemble("return int 70000", true), viaMov)
     }
+
+    private fun hx(b: ByteArray) = b.joinToString(" ") { "%02X".format(it) }
+
+    @Test fun thumbRetAndNop() {
+        org.junit.Assert.assertEquals("70 47", hx(Asm.assemble("ret", false, true)))
+        org.junit.Assert.assertEquals("70 47", hx(Asm.assemble("bx lr", false, true)))
+        org.junit.Assert.assertEquals("00 BF", hx(Asm.assemble("nop", false, true)))
+    }
+    @Test fun thumbMovw() {
+        org.junit.Assert.assertEquals("40 F2 01 00 70 47", hx(Asm.assemble("mov r0, #1; ret", false, true)))
+        org.junit.Assert.assertEquals("40 F2 E7 30 70 47", hx(Asm.assemble("reti 999", false, true)))
+    }
+    @Test fun thumbReturnValues() {
+        org.junit.Assert.assertEquals("40 F2 E7 30 70 47", hx(Asm.returnValue("int", "999", false, true)))
+        org.junit.Assert.assertEquals("45 F2 78 60 C1 F2 34 20 70 47", hx(Asm.returnValue("int", "0x12345678", false, true)))
+        org.junit.Assert.assertEquals("40 F2 01 00 70 47", hx(Asm.returnValue("bool", "true", false, true)))
+        // long: low word in r0, high word in r1
+        org.junit.Assert.assertEquals("40 F2 01 00 40 F2 00 01 70 47", hx(Asm.returnValue("long", "1", false, true)))
+    }
+    @Test fun armModeUnchangedByThumbFlagOff() {
+        org.junit.Assert.assertEquals("1E FF 2F E1", hx(Asm.assemble("ret", false, false)))
+        org.junit.Assert.assertEquals(4, Asm.assemble("ret", true, true).size) // arm64 ignores the thumb flag
+    }
+    @Test fun thumbBatchUsesCallback() {
+        val (ops, errs) = Batch.parse("1000: ret", false) { true }
+        org.junit.Assert.assertTrue(errs.isEmpty()); org.junit.Assert.assertEquals("70 47", hx(ops[0].new))
+        val (ops2, _) = Batch.parse("1000: ret", false)
+        org.junit.Assert.assertEquals("1E FF 2F E1", hx(ops2[0].new))
+    }
 }

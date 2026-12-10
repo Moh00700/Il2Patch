@@ -25,16 +25,17 @@ object Asm {
     private const val FMOV_S0_W0 = 0x1E270000
 
     // 🟢 Turn "mov w0, #1; ret" into bytes the game can run
-    fun assemble(text: String, is64: Boolean): ByteArray {
+    fun assemble(text: String, is64: Boolean, thumb: Boolean = false): ByteArray {
         val out = ByteArrayOutputStream()
         val parts = text.split(';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.isEmpty()) throw AsmError("nothing to assemble")
         for (p in parts) {
             if (p.lowercase().startsWith("return ")) {
                 val tk = tokens(p)
-                out.write(returnValue(tk[1], tk.getOrElse(2) { "" }, is64))
+                out.write(returnValue(tk[1], tk.getOrElse(2) { "" }, is64, thumb))
                 continue
             }
+            if (!is64 && thumb) { out.write(thumbBytes(thumb16(p))); continue }
             val words = if (is64) arm64(p) else arm32(p)
             for (w in words) {
                 out.write(w and 0xFF)
@@ -87,7 +88,7 @@ object Asm {
 
     // 🟢 Build "return <value>" code — used by Patch → Value tab
     //    bool true/false | int 999 | long 10000 | float 1.5 | double 2.5
-    fun returnValue(type: String, text: String, is64: Boolean): ByteArray {
+    fun returnValue(type: String, text: String, is64: Boolean, thumb: Boolean = false): ByteArray {
         val t = text.trim()
         if (t.isEmpty()) throw AsmError("enter a value")
         val bits: Long
@@ -120,6 +121,13 @@ object Asm {
                 wide = true; fp = true
             }
             else -> throw AsmError("unknown type '$type'")
+        }
+        if (!is64 && thumb) {
+            val h = ArrayList<Int>()
+            h.addAll(tLoad32(0, bits and 0xFFFFFFFFL))
+            if (wide) h.addAll(tLoad32(1, (bits ushr 32) and 0xFFFFFFFFL))
+            h.add(T_BX_LR)
+            return thumbBytes(h)
         }
         val w = ArrayList<Int>()
         if (is64) {
@@ -233,6 +241,50 @@ object Asm {
         if (v < 0 || v > 0xFFFF) throw AsmError("immediate must be 0..65535")
         val i = v.toInt()
         return 0xE3000000L.toInt() or (((i shr 12) and 0xF) shl 16) or (rd shl 12) or (i and 0xFFF)
+    }
+
+    // ---------- Thumb (16-bit halfwords; 32-bit instructions are two halfwords, first one first) ----------
+    private const val T_BX_LR = 0x4770
+    private const val T_NOP = 0xBF00
+
+    private fun thumbBytes(h: List<Int>): ByteArray {
+        val out = ByteArrayOutputStream()
+        for (x in h) { out.write(x and 0xFF); out.write((x shr 8) and 0xFF) }
+        return out.toByteArray()
+    }
+
+    // movw rd, #imm16  (Thumb-2 encoding T3)
+    private fun tMovw(rd: Int, v: Long): List<Int> {
+        if (v < 0 || v > 0xFFFF) throw AsmError("immediate must be 0..65535")
+        return tMov16(0xF240, rd, v.toInt())
+    }
+    // movt rd, #imm16  (Thumb-2 encoding T1)
+    private fun tMovt(rd: Int, v: Long): List<Int> = tMov16(0xF2C0, rd, v.toInt())
+    private fun tMov16(base: Int, rd: Int, i: Int): List<Int> {
+        if (rd !in 0..12 && rd != 14) throw AsmError("bad register for Thumb mov")
+        val imm4 = (i shr 12) and 0xF; val i1 = (i shr 11) and 1; val imm3 = (i shr 8) and 7; val imm8 = i and 0xFF
+        return listOf(base or (i1 shl 10) or imm4, (imm3 shl 12) or (rd shl 8) or imm8)
+    }
+    private fun tLoad32(rd: Int, v: Long): List<Int> {
+        val l = ArrayList<Int>(tMovw(rd, v and 0xFFFF))
+        val hi = (v ushr 16) and 0xFFFF
+        if (hi != 0L) l.addAll(tMovt(rd, hi))
+        return l
+    }
+
+    private fun thumb16(p: String): List<Int> {
+        val t = tokens(p)
+        when (t[0]) {
+            "nop" -> return listOf(T_NOP)
+            "ret" -> return listOf(T_BX_LR)
+            "bx" -> {
+                if (t.getOrNull(1) == "lr") return listOf(T_BX_LR)
+                throw AsmError("only 'bx lr' is supported")
+            }
+            "mov", "movw" -> return tMovw(reg32(t.getOrNull(1)), imm(t.getOrNull(2)))
+            "reti" -> return tMovw(0, imm(t.getOrNull(1))) + T_BX_LR
+        }
+        throw AsmError("unsupported Thumb instruction '${t[0]}'")
     }
 
     private fun arm32(p: String): IntArray {
