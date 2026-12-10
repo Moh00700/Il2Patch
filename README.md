@@ -35,6 +35,21 @@ Unity games compiled with IL2CPP keep their game logic as native code inside `li
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/start.jpg" width="32%" alt="Start tab: import an APK or the extracted files">
+  <img src="docs/images/analyse.jpg" width="32%" alt="Analyse results and technical details">
+  <img src="docs/images/find.jpg" width="32%" alt="Find tab: a suggestion with Apply fix">
+</p>
+<p align="center">
+  <img src="docs/images/patch-value.jpg" width="32%" alt="Patch tab: make a function return a value">
+  <img src="docs/images/patch-list.jpg" width="32%" alt="Patch tab: patch list">
+  <img src="docs/images/patch-search.jpg" width="32%" alt="Patch tab: byte pattern search">
+</p>
+
+---
+
 ## Quick start
 
 1. **Start tab**: tap **Import from APK** and pick the game's `.apk`, `.apks`, `.xapk` or `.apkm`. Both files are found automatically. Or, if you already extracted them, import `libil2cpp.so` and `global-metadata.dat` from a folder with the two rows below. Only one route works at a time. **Close loaded files** switches between them.
