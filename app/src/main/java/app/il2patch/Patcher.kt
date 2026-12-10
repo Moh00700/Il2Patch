@@ -46,6 +46,18 @@ class ElfInfo(val is64: Boolean, val machine: Int, val segments: List<Segment>) 
     fun toVaddr(f: Long): Long? =
         segments.firstOrNull { f >= it.fileOff && f < it.fileOff + it.fileSize }?.let { f - it.fileOff + it.vaddr }
 
+    /** Android ABI folder name this library belongs to, or null if unknown. */
+    fun abiName(): String? = when (machine) {
+        0xB7 -> "arm64-v8a"
+        0x28 -> "armeabi-v7a"
+        0x3E -> "x86_64"
+        0x03 -> "x86"
+        else -> null
+    }
+
+    /** The assembler only knows ARM64 and ARM32; anything else must not be patched with ARM code. */
+    val isPatchableArch: Boolean get() = machine == 0xB7 || machine == 0x28
+
     fun archName(): String = when (machine) {
         0xB7 -> "ARM64"
         0x28 -> "ARM32"

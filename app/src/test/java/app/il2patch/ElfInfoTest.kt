@@ -70,4 +70,14 @@ class ElfInfoTest {
         val f = File.createTempFile("il2patch", ".elf")
         try { f.writeBytes(b); Assert.assertNull(ElfInfo.parse(f)) } finally { f.delete() }
     }
+
+    @Test fun abiNamesAndPatchableArch() {
+        val arm64 = ElfInfo(true, 0xB7, emptyList()); val arm32 = ElfInfo(false, 0x28, emptyList())
+        val x64 = ElfInfo(true, 0x3E, emptyList()); val x86 = ElfInfo(false, 0x03, emptyList())
+        Assert.assertEquals("arm64-v8a", arm64.abiName()); Assert.assertEquals("armeabi-v7a", arm32.abiName())
+        Assert.assertEquals("x86_64", x64.abiName()); Assert.assertEquals("x86", x86.abiName())
+        Assert.assertNull(ElfInfo(true, 0x99, emptyList()).abiName())
+        Assert.assertTrue(arm64.isPatchableArch); Assert.assertTrue(arm32.isPatchableArch)
+        Assert.assertFalse(x64.isPatchableArch); Assert.assertFalse(x86.isPatchableArch)
+    }
 }

@@ -280,6 +280,7 @@ internal fun MainActivity.sha256(i: InputStream): String {
 }
 
 internal fun MainActivity.applyOne(p: Patcher, off: Long, data: ByteArray, auto: Boolean, label: String = "Patch"): ByteArray {
+    st.elf?.let { if (!it.isPatchableArch) throw IllegalStateException(archNote(it) ?: "Unsupported library type") }
     val old = p.read(off, data.size)
     if (old.contentEquals(data)) { toast("Already applied: $label"); return old }
     val src = st.srcUri

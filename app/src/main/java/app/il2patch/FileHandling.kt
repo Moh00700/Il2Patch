@@ -91,6 +91,11 @@ internal fun MainActivity.refreshFilesInfo() {
         filesInfoBody.addView(filesInfoLine("File Size: %.2f MB".format(st.patcher!!.size() / 1048576.0), false))
         val e = st.elf
         filesInfoBody.addView(filesInfoLine(if (e == null) "Not an ELF file (raw hex editing only)" else "ELF ${e.archName()}, ${e.segments.size} loadable segments", false))
+        if (e != null) {
+            val abi = e.abiName()
+            filesInfoBody.addView(filesInfoLine("Architecture: " + (if (abi != null) "$abi (${e.archName()})" else e.archName()), false))
+            archNote(e)?.let { filesInfoBody.addView(filesInfoLine(it, false)) }
+        }
     }
     if (hasMeta) {
         if (hasLib) { repeat(2) { filesInfoBody.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(9)) }) } } // 2 spaces
@@ -387,11 +392,19 @@ internal fun MainActivity.extractEntry(name: String) {
     }
 }
 
+/** One-line warning for library types the patcher cannot handle well, or null when all is fine. */
+internal fun archNote(e: ElfInfo): String? = when {
+    !e.isPatchableArch -> "${e.abiName() ?: e.archName()} libraries cannot be patched with ARM code. Patching is turned off for this file."
+    e.machine == 0x28 -> "32-bit ARM: patches are written as ARM code, but most functions here are Thumb. Use the arm64-v8a library if the APK has one."
+    else -> null
+}
+
 internal fun MainActivity.finishLoad(label: String, restoreMeta: Boolean = true) {
     backupOriginal() // 1. pristine backup BEFORE any patch can touch the file
     val p = Patcher(work); st.patcher = p
     val e = ElfInfo.parse(work); st.elf = e
     val desc = if (e == null) "Not an ELF file (raw hex editing only)" else "ELF ${e.archName()}, ${e.segments.size} loadable segments"
+    if (e != null) { val note = archNote(e); toast("Loaded ${e.abiName() ?: e.archName()} library" + (if (note != null) ". $note" else "")) }
     if (restoreMeta) restoreLastMetadata() // loose .so from a folder: metadata only if YOU import it
     ui { patchResult.text = "Nothing yet."; refreshHint(); refreshFilesInfo(); if (metaTextReady && st.metaName.isNotEmpty()) metaText.text = "Metadata: ${st.metaName}" }
     setStatus("Ready: $label"); log("Loaded $label")
