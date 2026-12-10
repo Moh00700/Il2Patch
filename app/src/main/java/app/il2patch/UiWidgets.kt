@@ -1,0 +1,339 @@
+package app.il2patch
+
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.animation.DecelerateInterpolator
+import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
+import android.widget.TextView
+import com.google.android.material.R as MR
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.materialswitch.MaterialSwitch
+
+// Reusable view builders: text, buttons, cards, chips, dropdowns, pages.
+// These are extension functions of MainActivity: same code as before, moved out of the 3,000-line class.
+
+internal fun MainActivity.tv(text: CharSequence, style: Int = MR.style.TextAppearance_Material3_BodyMedium) =
+    TextView(this).apply { this.text = text; setTextAppearance(style); typeface = fontBody(); setTextColor(cOnSurface().toInt()) } // default: light gray in dark mode, never theme-dark
+
+// No emoji in titles. Titles are clean text, 22sp bold.
+// Emoji made every card look like a 2018 tutorial app.
+internal fun MainActivity.cleanText(s: String): String {
+    // Strip leading emoji / symbols / numbers like "📂  1 — ", "🔍  ", "1️⃣ "
+    var r = s.trim()
+    // Remove leading non-letter runs (emoji, digits, dashes)
+    while (r.isNotEmpty() && (!r[0].isLetter() || r[0] == '\u2139')) r = r.drop(1).trimStart() // ℹ is 'letterlike' so isLetter() keeps it — drop it too
+    // Collapse "1 — Open" -> "Open"
+    if (r.length > 2 && r[0].isDigit()) r = r.drop(1).trimStart('—','-',' ').trimStart()
+    return r.ifEmpty { s }
+}
+
+internal fun MainActivity.title(t: String) = tv(cleanText(t), MR.style.TextAppearance_Material3_TitleLarge).apply {
+    typeface = fontTitle(); setTextColor(cOnSurface().toInt()); setPadding(0, 0, 0, dp(2)); textSize = 22f; letterSpacing = -0.01f
+}
+
+internal fun MainActivity.subtitle(t: String) = tv(t, MR.style.TextAppearance_Material3_BodyMedium).apply {
+    // NO maxLines / ellipsize — the 2-line cap cut subtitles off mid-sentence, e.g.
+    // "…Best for…" under "Make the function return a value". Subtitles wrap fully now.
+    typeface = fontBody(); setTextColor(cOnVariant().toInt()); setPadding(0, 0, 0, dp(8)); setLineSpacing(0f, 1.15f); textSize = 14f
+}
+
+// Section header: coloured by location, e.g. "💎  1  FILES" in Find, "✏️  VALUE" in Patch
+internal fun MainActivity.label(t: String, color: Int = cPrimary()) = tv(cleanText(t).uppercase(), MR.style.TextAppearance_Material3_LabelLarge).apply {
+    typeface = fontTitle(); letterSpacing = 0.12f; setTextColor(color.toInt()); setPadding(dp(4), dp(16), 0, dp(6)); textSize = 13f
+}
+
+internal fun MainActivity.hint(t: String, color: Int = cOnVariant()) = tv(t, MR.style.TextAppearance_Material3_BodySmall).apply {
+    typeface = fontBody(); setTextColor(color.toInt()); setLineSpacing(0f, 1.2f)
+}
+
+internal fun MainActivity.hintSuccess(t: String) = hint(t, cSuccess())
+
+internal fun MainActivity.toggle(v: View) {
+    if (v.visibility == View.VISIBLE) v.visibility = View.GONE
+    else { v.visibility = View.VISIBLE; v.alpha = 0f; v.animate().alpha(1f).setDuration(200).start() }
+}
+
+internal fun MainActivity.btn(text: String, kind: Int = 2, f: () -> Unit): MaterialButton {
+    val b = when (kind) {
+        1 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF352F4F.toInt() else 0xFFE8E0FF.toInt()); setTextColor(cPrimary().toInt()) } // tonal: purple tint + purple text so it never looks disabled
+        2 -> MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { setTextColor(cPrimary().toInt()) } // outline, lavender/dark-purple text — never white
+        3 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF3D2323.toInt() else 0xFFFDECEA.toInt()); setTextColor(cError().toInt()) } // danger
+        else -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // primary
+    }
+    b.text = text; b.isAllCaps = false
+    b.maxLines = 1; b.ellipsize = android.text.TextUtils.TruncateAt.END // 1 line, always — "Restore original…" wrapped and got its bottom cut off
+    b.minimumWidth = 0
+    b.typeface = fontBodyMedium(); b.textSize = 13.5f; b.cornerRadius = dp(28); b.minimumHeight = dp(48); b.height = dp(48) // same height for every style
+    b.insetTop = 0; b.insetBottom = 0
+    b.setPadding(dp(8), 0, dp(8), 0)
+    b.setOnClickListener { v ->
+        v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
+            v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+        }.start(); f()
+    }
+    return b
+}
+
+// ---------- COMPACT suggestion-card buttons — ONE row, NOTHING clipped ----------
+// The normal btn() is 56dp tall with big padding, and row() splits the width
+// EQUALLY — that is why "Apply fix" got squeezed and the card needed 2 rows.
+// These compact buttons size to their OWN text (wrap content), use 12sp text
+// and 8dp side padding, and sit in a wrap-content row with 4dp gaps — so all 5
+// controls fit on one row on a 360dp-wide phone with every label fully visible.
+internal fun MainActivity.compactBtn(text: String, kind: Int = 2, f: () -> Unit): MaterialButton {
+    val b = if (kind == 0) MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // filled = Apply fix
+    else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
+    b.text = text; b.isAllCaps = false
+    b.typeface = fontBodyMedium(); b.textSize = 12.5f
+    b.cornerRadius = dp(10); b.minimumHeight = dp(32); b.minimumWidth = 0
+    b.setPadding(dp(6), 0, dp(6), 0)
+    b.insetTop = 0; b.insetBottom = 0
+    b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
+    b.setOnClickListener { v ->
+        v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
+            v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+        }.start(); f()
+    }
+    return b
+}
+
+internal fun MainActivity.row(vararg views: View): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0)
+    views.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(8) }) }
+}
+
+// ONE chip look everywhere: selected = demo gradient (teal -> sky -> blue),
+// unselected = transparent + hairline outline. Same painter for Find categories,
+// Patch Value/Bytes/List/Search, and Patch long/int/bool/float/double.
+// (MaterialButtonToggleGroup is NOT used anymore — it forces a joined pill bar
+// with dividers and its own checked colour, which is why Patch never matched Find.)
+internal fun MainActivity.paintSingleChip(b: MaterialButton, selected: Boolean) {
+    b.backgroundTintList = null // NEVER let Material tint + a null background decide the colour — that was the black-chip bug
+    if (selected) { b.background = pillDrawable(primaryFill(), 24); b.setTextColor(primaryText()) }
+    else { b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()) }
+}
+
+// One row, NO scroll, NO clipping: weighted chips fill the card exactly.
+// 5 type chips: ~60dp each on a 360dp phone — "double" fits. 4 seg chips: ~77dp each.
+internal fun MainActivity.singleChipRow(labels: List<String>, buttons: ArrayList<MaterialButton>, initial: Int, onPick: (Int) -> Unit, topMargin: Int = 4, scroll: Boolean = false): View {
+    buttons.clear()
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    labels.forEachIndexed { idx, label ->
+        val b = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle)
+        b.id = View.generateViewId(); b.text = label; b.isAllCaps = false; b.isCheckable = true
+        b.typeface = fontBodyMedium(); styleSegButton(b)
+        b.setPadding(if (scroll) dp(16) else dp(4), 0, if (scroll) dp(16) else dp(4), 0)
+        b.setOnClickListener { onPick(idx) }
+        buttons.add(b)
+        row.addView(b, if (scroll) LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { if (idx > 0) marginStart = dp(6) }
+            else LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (idx > 0) marginStart = dp(6) })
+    }
+    buttons.forEachIndexed { idx, b -> paintSingleChip(b, idx == initial) }
+    row.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { this.topMargin = dp(topMargin) }
+    if (!scroll) return row
+    return HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(row)
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { this.topMargin = dp(topMargin) }
+    }
+}
+
+internal fun MainActivity.selectSeg(i: Int) {
+    curSeg = i
+    segButtons.forEachIndexed { idx, b -> paintSingleChip(b, idx == i) }
+    if (sectionsReady) showSeg(i)
+}
+
+internal fun MainActivity.selectType(i: Int) {
+    curType = i
+    typeButtons.forEachIndexed { idx, b -> paintSingleChip(b, idx == i) }
+}
+
+internal fun MainActivity.styleSegButton(b: MaterialButton) {
+    b.cornerRadius = dp(24); b.textSize = 13f; b.isAllCaps = false
+    b.insetTop = 0; b.insetBottom = 0
+    b.minimumWidth = 0; b.minWidth = 0 // MaterialButton's default min-width pushes the last segment (Search) off-screen
+    b.setPadding(dp(4), 0, dp(4), 0)
+}
+
+// Styled dropdown panel — NOT the stock PopupMenu (that was the pitch-black,
+// square, narrow menu in the screenshots). Bottom sheet, rounded 20dp, card-2
+// background (#303030, lighter than the page), selected row = lavender text + ✓.
+internal fun MainActivity.showDropdownDialog(titleText: String, items: List<String>, current: String, onPick: (String) -> Unit) {
+    val dlg = android.app.Dialog(this)
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
+    col.background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), cBorder()) } // same black as Scan card, not gray
+    val titleV = TextView(this).apply { text = titleText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(16), dp(4), dp(16), dp(8)) }
+    col.addView(titleV)
+    val scroll = android.widget.ScrollView(this)
+    val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    items.forEach { item ->
+        val isSel = categoryNameOf(item) == categoryNameOf(current) || item == current
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
+        if (isSel) row.background = GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(12).toFloat() }
+        val tv = TextView(this).apply { text = item; textSize = 15f; typeface = fontBodyMedium(); setTextColor(if (isSel) cPrimary() else cOnSurface()) }
+        val check = TextView(this).apply { text = if (isSel) "✓" else ""; textSize = 16f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
+        row.addView(tv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); row.addView(check)
+        row.setOnClickListener { dlg.dismiss(); onPick(item) }
+        listCol.addView(row)
+    }
+    scroll.addView(listCol)
+    col.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, minOf(items.size * dp(52), (resources.displayMetrics.heightPixels * 0.6f).toInt())))
+    dlg.setContentView(col)
+    dlg.window?.let { w ->
+        w.setBackgroundDrawableResource(android.R.color.transparent)
+        w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        w.setGravity(Gravity.BOTTOM)
+    }
+    dlg.show()
+}
+
+// One dropdown, EXACTLY like the demo: lavender caps label above, dark pill field
+// (#3D3D3D, 56dp, bold white text, lavender chevron), grey helper line below.
+// Tapping opens the styled dropdown panel (showDropdownDialog) — no stock PopupMenu, no AutoComplete filtering bug.
+internal fun MainActivity.dropdownField(labelText: String, helperText: String, initial: String, getItems: () -> List<String>, onPick: (String) -> Unit, onValue: (TextView) -> Unit, onHelper: ((TextView) -> Unit)? = null, onOpen: (() -> Unit)? = null, showHelper: Boolean = true): View {
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    val lab = TextView(this).apply { text = labelText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
+    col.addView(lab)
+    val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
+    pill.background = GradientDrawable().apply { setColor(if (isNight()) 0xFF404040.toInt() else cCardBg2()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder()) } // lighter than card, visible border — not black
+    pill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56))
+    val value = TextView(this).apply { text = initial; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+    val chev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
+    pill.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); pill.addView(chev)
+    pill.setOnClickListener {
+        if (onOpen != null) onOpen()
+        else showDropdownDialog(labelText, getItems(), value.text.toString()) { picked -> value.text = picked; onPick(picked) }
+    }
+    col.addView(pill)
+    // Group / Category have no helper line anymore (the "All groups — ..." /
+    // "N categories in this group • ..." texts are gone). Filter never had one.
+    // When showHelper is false the helper TextView is not created at all, so
+    // refreshCatChipLabels' guarded helper writes simply do nothing.
+    if (showHelper) {
+        val helper = TextView(this).apply { text = helperText; textSize = 12f; typeface = fontBody(); setTextColor(cOnVariant()); setPadding(0, dp(4), 0, dp(4)) }
+        col.addView(helper)
+        onHelper?.invoke(helper)
+    }
+    onValue(value)
+    return col
+}
+
+internal fun MainActivity.card(vararg children: View): MaterialCardView {
+    val c = MaterialCardView(this, null, MR.attr.materialCardViewFilledStyle)
+    val col = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(16))
+    }
+    children.forEach { col.addView(it) }
+    c.addView(col); c.radius = dp(24).toFloat()
+    c.setCardBackgroundColor(cCardBg())
+    c.cardElevation = 0f
+    c.strokeWidth = dp(1); c.strokeColor = cBorder() // demo: outlined card, no shadow
+    c.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) }
+    return c
+}
+
+// Switches: old Material default = lavender track + WHITE thumb in dark = thumb
+// vanishes. Now: ON = lavender track + DARK thumb (dark) / dark-purple track +
+// WHITE thumb (light). OFF = grey track + mid-grey thumb, visible on both.
+internal fun MainActivity.sw(text: String, checked: Boolean) = MaterialSwitch(this).apply {
+    this.text = text; isChecked = checked; typeface = fontBody(); setTextColor(cOnSurface().toInt())
+    val night = isNightNow()
+    thumbTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(if (night) 0xFF1E1B2E.toInt() else 0xFFFFFFFF.toInt(), if (night) 0xFF8A8A8A.toInt() else 0xFF6B6B7A.toInt()))
+    trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(if (night) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt(), if (night) 0xFF3D3D3D.toInt() else 0xFFD9D9E3.toInt()))
+}.top(4)
+
+internal fun MainActivity.resultText() = tv("Nothing yet.", MR.style.TextAppearance_Material3_BodySmall).apply {
+    typeface = fontMono(); textSize = 12f; setTextIsSelectable(true); setTextColor(cOnVariant().toInt())
+}
+
+// No per-tab gemPage any more — ONE global GemsView behind the whole app
+// (see buildUi). Every page is transparent so gems show in the gaps.
+
+internal fun MainActivity.page(vararg views: View) = ScrollView(this).apply {
+    setBackgroundColor(android.graphics.Color.TRANSPARENT) // global gems + cBg() behind
+    val col = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(72)) // 72dp bottom: just clears the floating nav (~64dp) + a small gap — was 96dp, left a big empty strip at the bottom of every tab
+    }
+    views.forEach { col.addView(it) }; addView(col); clipToPadding = false
+}
+
+internal fun MainActivity.section(vararg views: View) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL; views.forEach { addView(it) }
+}
+
+internal fun MainActivity.header(): View {
+    // Header: logo, then the app name, then a small grey tagline below.
+    // Top-right: Search -> Find, Gear -> Settings (Log tab removed).
+    // Demo header: CENTERED title + subtitle, no top-right buttons
+    val outer = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(20), dp(16), dp(20), dp(8))
+        setBackgroundColor(android.graphics.Color.TRANSPARENT) // global gems show through
+    }
+    val row = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+    }
+    // Title: "Il" coloured + "2Patch" plain — built from 2 TextViews so the gradient colour is exact
+    val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+    // Il2 = light-purple gradient, same bold font for both parts
+    val il2Part = tv("Il2", MR.style.TextAppearance_Material3_TitleLarge).apply {
+        typeface = fontTitle(); textSize = 34f; letterSpacing = -0.02f
+        // True gradient: light purple #E9D5FF -> #A78BFA, applied once width is known
+        post {
+            paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), 0f,
+                intArrayOf(0xFFE9D5FF.toInt(), 0xFFC4B5FD.toInt(), 0xFFA78BFA.toInt()), // demo logo gradient
+                null, android.graphics.Shader.TileMode.CLAMP)
+            invalidate()
+        }
+    }
+    val patchPart = tv("Patch", MR.style.TextAppearance_Material3_TitleLarge).apply {
+        typeface = fontTitle(); textSize = 34f; letterSpacing = -0.02f
+        setTextColor(if (isNightNow()) 0xFFFFFFFF.toInt() else 0xFF1E1B2E.toInt()) // Patch: white on dark bg, near-black on white bg — never white-on-white
+    }
+    // App icon LEFT of the title, SAME height as the title text (34sp ≈ 44dp tall).
+    // Loads res/drawable/ic_app_logo.png if you added it (the transparent logo);
+    // otherwise falls back to the launcher icon, otherwise a lavender square — never blank, never crash.
+    val logoView = android.widget.ImageView(this).apply {
+        val logoId = resources.getIdentifier("ic_app_logo", "drawable", packageName)
+            .takeIf { it != 0 }
+            ?: resources.getIdentifier("ic_launcher", "mipmap", packageName).takeIf { it != 0 }
+            ?: 0
+        if (logoId != 0) setImageResource(logoId)
+        else { // fallback: lavender rounded square with Il2 — only shows if no logo file exists
+            background = GradientDrawable().apply {
+                setColor(0xFFC4B5FD.toInt()); cornerRadius = dp(12).toFloat()
+            }
+        }
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        adjustViewBounds = true
+    }
+    titleRow.addView(logoView, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
+    titleRow.addView(il2Part); titleRow.addView(patchPart)
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+    col.addView(titleRow)
+    val tagline = hint("Patch offline single-player games you own.", cOnVariant()).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
+    col.addView(tagline)
+    row.addView(col, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    // Demo has NO top-right buttons — Find/Settings live in the bottom nav
+    outer.addView(row)
+    statusText = hint(st.status, cOnSurface()).apply { visibility = View.GONE }
+    outer.addView(statusText)
+    return outer
+}
+
+internal fun <T : View> T.top(v: Int): T {
+    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = (v * resources.displayMetrics.density).toInt() }; return this
+}
+
+internal fun View.enter(delay: Long = 0) {
+    alpha = 0f; translationY = (14 * resources.displayMetrics.density).toInt().toFloat()
+    animate().alpha(1f).translationY(0f).setStartDelay(delay).setDuration(260)
+        .setInterpolator(DecelerateInterpolator()).start()
+}

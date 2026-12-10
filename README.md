@@ -189,7 +189,21 @@ Il2Patch guesses from **function NAMES only**. It does NOT read the game's logic
 
 ```
 app/src/main/java/app/il2patch/
-├── MainActivity.kt   # All UI: 4 tabs, Material 3, patch flow
+├── MainActivity.kt   # Activity: state, lifecycle, file/permission results
+├── AppShell.kt       # Header, bottom navigation, page switching
+├── StartTab.kt       # Start tab: pick files, Analyse, technical details
+├── FindTab.kt        # Find tab: suggestions, search, filters, patch-all
+├── PatchOps.kt       # Patch tab, applying patches, history, undo, batch
+├── Profiles.kt       # Profiles, presets, smart (name-based) profiles
+├── FileHandling.kt   # Open/close files, backups, metadata, save copy / build APK
+├── SettingsTab.kt    # Settings and licences
+├── UpdateCheck.kt    # In-app updates and changelog
+├── UiStyle.kt        # Colours, drawables, fonts
+├── UiWidgets.kt      # Buttons, cards, chips, dropdowns
+├── Common.kt         # Toasts, status, logging, background jobs
+├── UiModels.kt       # Small shared classes
+├── SmartProfile.kt   # Name-based patch matching and search query
+├── TechReport.kt     # Parses the technical details report
 ├── Hints.kt          # Name-based suggestions, 20 categories
 ├── Asm.kt            # ARM64/ARM32 assembler
 ├── Il2CppDump.kt     # Reads global-metadata.dat + libil2cpp.so, ELF parsing

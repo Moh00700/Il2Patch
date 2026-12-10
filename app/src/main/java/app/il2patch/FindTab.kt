@@ -1,0 +1,586 @@
+package app.il2patch
+
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.google.android.material.R as MR
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+
+// Find tab: suggestions list, search, filters, cards and patch-all actions.
+// These are extension functions of MainActivity: same code as before, moved out of the 3,000-line class.
+
+internal fun MainActivity.hintTier(s: Suggestion): Int {
+    val m = (s.cls + "." + s.method).lowercase()
+    if (m.contains("save") || m.contains("verify") || m.contains("purchase") || m.contains("check") || s.category == "Save" || s.category == "Settings") return 2 // risky
+    if (m.startsWith("get") || m.startsWith("is") || m.startsWith("has") || s.kind == "bool") return 0 // safe getter
+    return 1 // powerful setter / action
+}
+
+internal fun MainActivity.whyText(s: Suggestion): String {
+    val tier = hintTier(s)
+    val what = when (s.category) {
+        "Resources" -> "controls a currency / resource the shop shows"
+        "Ads" -> "controls whether an ad shows"
+        "Premium" -> "controls premium / VIP status"
+        "Unlocks" -> "controls whether something is unlocked"
+        "Timers" -> "controls a wait / cooldown timer"
+        "God Mode" -> "controls health / invincibility"
+        "Damage" -> "controls damage dealt"
+        "Stats" -> "controls a player stat"
+        "Weapons" -> "controls a weapon"
+        "Movement" -> "controls speed / movement"
+        "Enemy" -> "controls enemies"
+        "Map" -> "controls the map / location"
+        "Save" -> "writes your save — backup first"
+        "Shop" -> "controls shop prices / buying"
+        "Daily" -> "controls daily rewards"
+        "Settings" -> "controls a game setting — can affect checks"
+        else -> "controls " + s.category.lowercase()
+    }
+    return when (tier) {
+        0 -> "Safe: $what. Patching its return value usually just works."
+        2 -> "Risky: $what. Backup first, test in-game, Undo if it breaks."
+        else -> "Powerful: $what. Test in-game, Undo if it breaks."
+    }
+}
+
+internal fun MainActivity.markPatched(s: Suggestion) { patchedKeys.add(sugKey(s)); patchedRvas.add(s.rva); appliedSugs[sugKey(s)] = s }
+
+internal fun MainActivity.clearPatched() { patchedKeys.clear(); patchedRvas.clear(); appliedSugs.clear() }
+
+internal fun MainActivity.isUiClass(s: Suggestion): Boolean =
+    s.cls.contains("Btn", ignoreCase = true) || s.cls.contains("View", ignoreCase = true)
+
+// Cats visible for the current group: All -> all 20, otherwise that group's cats.
+internal fun MainActivity.groupCats(): List<String> = if (selectedGroup == "All") cats else chipGroups[selectedGroup] ?: cats
+
+internal fun MainActivity.categoryNameOf(display: String): String = display.substringBefore(" • ").trim()
+
+// Closed-pill summary: "⭐ Favorites" | "All categories • N" | "Resources • 69" |
+// "Resources, Ads • 283" | "Resources + 2 more • 400"
+internal fun MainActivity.categoryDisplay(): String {
+    if (showFavsOnly) return "⭐ Favorites"
+    val total = st.suggestions.size
+    val chosen = selectedCats.filter { it in groupCats() }
+    if (chosen.isEmpty() || chosen.size >= groupCats().size) return "All categories • $total"
+    val n = st.suggestions.count { it.category in chosen }
+    return if (chosen.size == 1) "${chosen[0]} • $n"
+    else if (chosen.size == 2) "${chosen[0]}, ${chosen[1]} • $n"
+    else "${chosen[0]} + ${chosen.size - 1} more • $n"
+}
+
+// Category picker: same styled bottom sheet as the other dropdowns, but with
+// CHECKBOXES — tapping a row toggles it and STAYS OPEN, so you can tick
+// several categories. Done applies, All ticks/unticks everything.
+internal fun MainActivity.showMultiCategoryDialog() {
+    val dlg = android.app.Dialog(this)
+    val chosen = (if (showFavsOnly) emptySet() else selectedCats.filter { it in groupCats() }).toMutableSet()
+    var favs = showFavsOnly
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
+    col.background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), cBorder()) }
+    col.addView(TextView(this).apply { text = "CATEGORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(16), dp(4), dp(16), dp(8)) })
+    val scroll = android.widget.ScrollView(this)
+    val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    val rows = ArrayList<() -> Unit>()
+    fun addRow(label: String, isSel: () -> Boolean, onTap: () -> Unit) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
+        val box = TextView(this).apply { textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, 0, dp(12), 0) }
+        val tv = TextView(this).apply { text = label; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+        fun paint() { box.text = if (isSel()) "☑" else "☐"; row.background = if (isSel()) GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(12).toFloat() } else null; tv.setTextColor(if (isSel()) cPrimary() else cOnSurface()) }
+        paint(); rows.add(::paint)
+        row.addView(box); row.addView(tv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        row.setOnClickListener { onTap(); rows.forEach { it() } }
+        listCol.addView(row)
+    }
+    addRow("⭐ Favorites", { favs }, { favs = !favs; if (favs) chosen.clear() })
+    groupCats().forEach { c ->
+        val n = st.suggestions.count { it.category == c }
+        addRow("$c • $n", { !favs && c in chosen }, { favs = false; if (c in chosen) chosen.remove(c) else chosen.add(c) })
+    }
+    scroll.addView(listCol)
+    // List scrolls inside a capped height, so the Done button below is always on screen.
+    val maxListH = (resources.displayMetrics.heightPixels * 0.6f).toInt()
+    col.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, minOf((groupCats().size + 1) * dp(52), maxListH)))
+    col.addView(btn("Done", 0) {
+        dlg.dismiss()
+        showFavsOnly = favs
+        if (favs) selectedCats.clear()
+        else { selectedCats.clear(); selectedCats.addAll(if (chosen.isEmpty()) groupCats() else chosen) } // nothing ticked = show all, never an empty list
+        selectedCategoryDisplay = categoryDisplay(); sugLimit = 25; renderSuggestions()
+    }.top(8))
+    dlg.setContentView(col)
+    dlg.window?.let { w -> w.setBackgroundDrawableResource(android.R.color.transparent); w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT); w.setGravity(Gravity.BOTTOM) }
+    dlg.show()
+}
+
+// Demo "Showing N of M" line: bold, N in lavender.
+internal fun MainActivity.updateShowingLine(shown: Int, total: Int) {
+    if (!showingTextReady) return
+    val full = "Showing $shown of $total"
+    val span = android.text.SpannableString(full)
+    val start = "Showing ".length; val end = start + shown.toString().length
+    span.setSpan(android.text.style.ForegroundColorSpan(cPrimary()), start, end, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    span.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, full.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    showingText.text = span
+}
+
+// ================= ALL-12 FEATURES helpers =================
+internal fun MainActivity.sugKey(s: Suggestion) = s.cls + "." + s.method + "@0x" + "%X".format(s.rva)
+
+internal fun MainActivity.favKeys(): MutableSet<String> =
+    (prefs.getString("favs", "") ?: "").split("|||").filter { it.isNotEmpty() }.toMutableSet()
+
+internal fun MainActivity.saveFavs(keys: Set<String>) { prefs.edit().putString("favs", keys.joinToString("|||")).apply() }
+
+// 9. Patch every checked suggestion in Find, one after another.
+internal fun MainActivity.patchSelected() {
+    val p = st.patcher ?: return toast("Open a file first")
+    val chosen = st.suggestions.filter { sugKey(it) in selectedKeys }
+    if (chosen.isEmpty()) return toast("Tick some suggestions first")
+    val auto = autoSwitch.isChecked
+    bg {
+        var done = 0
+        for (s in chosen) {
+            try {
+                val off = toFileOffset(s.rva, true) ?: continue
+                val data = Asm.assemble(s.patch(), is64())
+                if (off < 0 || off + data.size > p.size()) continue
+                val old = applyOne(p, off, data, auto, s.cls + "." + s.method) // history recorded inside applyOne
+                recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
+                markPatched(s); done++
+            } catch (e: Exception) { log("Patch selected: ${s.method} failed: ${e.message}") }
+        }
+        selectedKeys.clear()
+        ui { renderSuggestions(); refreshRecent() }
+        setStatus("Patched $done selected"); toast("Patched $done function(s)"); log("Patch selected: $done applied")
+    }
+}
+
+internal fun MainActivity.findPage(): ScrollView {
+    metaText = hint(if (st.metaName.isEmpty()) "APK: found automatically. For a plain .so, pick global-metadata.dat." else "Metadata: ${st.metaName}")
+    // Metadata pick removed from Find — import it once on Start (global-metadata.dat row).
+    // metaText is kept as a plain object so the metadata import + clearCache don't crash.
+    // Finished Analysing line: ONE row, no wrap, no scroll, never out of the card border.
+    // Single line + END ellipsize, so even a huge count stays inside the card.
+    sumText = tv(summaryLine(), MR.style.TextAppearance_Material3_BodyLarge).apply { typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); maxLines = 1; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; textSize = 15f }
+    techBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    showTech(st.dumpReport)
+    cancelAnalyzeBtn = btn("Cancel", 3) { cancelAnalyze = true; toast("Cancelling Analyse…") }.apply { visibility = View.GONE }
+    // Toggle buttons flip their own label: Show -> Hide and back, same as Show / Hide.
+    // var + captured ref: btn()'s click lambda takes no view argument, so `it` would not compile here.
+    var techBtn: MaterialButton? = null
+    techBtn = btn("Show technical details", 2) {
+        toggle(techBox)
+        techBtn?.text = if (techBox.visibility == View.VISIBLE) "Hide technical details" else "Show technical details"
+    }
+    techDetailsBtn = techBtn!!
+    val run = card(
+        title("Analyse"),
+        subtitle("Finds the methods that control gems, coins, ads, premium and more. Names are hints — always test in-game."),
+        row(btn("Analyse", 0) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
+        techBtn!!.top(8), techBox.top(8))
+    // GROUP / CATEGORY / FILTER are DROPDOWNS in ONE card, identical to the live demo.
+    selectedCats.clear(); selectedCats.addAll(groupCats()) // default: all categories of the group
+    val groupNames = listOf("All") + chipGroups.keys.toList()
+    val groupView = dropdownField("Group", "All groups — includes Unlocks & Timers.", selectedGroup,
+        { groupNames },
+        { g -> selectedGroup = g; showFavsOnly = false; selectedCats.clear(); selectedCats.addAll(groupCats()); selectedCategoryDisplay = categoryDisplay(); refreshCatChipLabels(); sugLimit = 25; renderSuggestions() },
+        { v -> groupDropdownValue = v }, { h -> groupHelperText = h }, showHelper = false)
+    val categoryView = dropdownField("Category", "Tick one or several categories • Favorites is always available.", selectedCategoryDisplay,
+        { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { it.category == c }}" } },
+        { /* single-pick path unused — the multi dialog below owns picking */ },
+        { v -> categoryDropdownValue = v }, { h -> categoryHelperText = h },
+        onOpen = { showMultiCategoryDialog() }, showHelper = false)
+    val filterView = dropdownField("Filter", "", listOf("All", "Patched", "New")[findFilterMode.coerceIn(0, 2)] + " (${st.suggestions.size})",
+        { val total = st.suggestions.size; val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }; listOf("All ($total)", "Patched ($p)", "New (${total - p})") },
+        { picked ->
+            findFilterMode = when { picked.startsWith("Patched") -> 1; picked.startsWith("New") -> 2; else -> 0 }
+            sugLimit = 25; renderSuggestions()
+        },
+        { v -> filterDropdownValue = v }, showHelper = false)
+    // Search history as a pill dropdown (demo: "🕘 Search history ⌄") — now with
+    // its own "SEARCH HISTORY" label above the pill, same lavender caps style
+    // as Group / Category / Filter, so it reads as a fourth dropdown, not a stray button.
+    val historyLabel = TextView(this).apply { text = "SEARCH HISTORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
+    val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
+    historyPill.background = GradientDrawable().apply { setColor(if (isNight()) 0xFF404040.toInt() else cCardBg2()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder()) }
+    historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(8) } // sits right under the search box, same height
+    val historyPillLabel = TextView(this).apply { text = "Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+    val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
+    historyPill.addView(historyPillLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); historyPill.addView(historyChev)
+    historyPill.setOnClickListener {
+        val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
+        if (h.isEmpty()) toast("No searches yet")
+        else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 25; renderSuggestions() }.setNegativeButton("Clear") { _, _ -> prefs.edit().remove("search_history").apply(); toast("Search history cleared") }.show()
+    }
+    val filtersCard = card(groupView, categoryView, filterView)
+    showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
+    // Search box: the explanation now lives ABOVE the box as its label, replacing
+    // the old "SEARCH SUGGESTIONS" label — no helper text under the box anymore,
+    // so the box sits straight above "Showing N of M". Field helper = null.
+    filterField = newField("Search suggestions...", 1, false, null)
+    // Same look as the Search history / Group pills: rounded 28dp, same fill and border.
+    filterField.layout.apply {
+        setBoxCornerRadii(dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat())
+        boxBackgroundColor = if (isNight()) 0xFF404040.toInt() else cCardBg2()
+        setBoxStrokeColor(if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
+    }
+    sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
+    moreBtn = btn("Show more", 2) { sugLimit += 25; renderSuggestions() }
+    moreBtn.visibility = View.GONE
+    // 9. Patch every ticked suggestion in one go. 6. Recently patched, one tap to reuse.
+    patchSelectedBtn = btn("Patch selected", 2) { patchSelected() }
+    recentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    val profCard = card(
+        title("Smart profiles"),
+        subtitle("Save what you patched by function name. After a game update, run Analyse and apply it again; addresses are found automatically."),
+        row(btn("Save", 2) { saveSmartProfile() }, btn("Apply", 2) { applySmartProfile() }),
+        row(btn("Export", 2) { exportSmartProfile() }, btn("Import", 2) { pickText(MainActivity.REQ_IMPORT_SMART) }).top(4))
+    val exp = card(
+        title("Export"),
+        subtitle("Save results as JSON so you can share them, compare two versions of a game, or keep a backup of what you found."),
+        row(btn("Suggestions", 2) { exportSuggestions() }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything", 2) { exportJson() }.apply { maxLines = 1 }))
+    // Option 9 (Search-first) - exactly like the demo: SEARCH on top, then labelled
+    // GROUP / CATEGORY / FILTER rows, then a SHOWING line. Nothing else moved.
+    val pg = page(
+        label("SCAN", cPrimary()), run, // was green cSuccess() — now lavender like EXPORT
+        // "2 FIX" header removed — it was a stray label with no FIX content under
+        // it. GROUP / CATEGORY / FILTER stay exactly as they were.
+        // Label above the box = the explanation itself (not uppercased — label()
+        // would force "SEARCH INSIDE THE CARDS BELOW..." into caps). Same
+        // padding as the other section labels, normal sentence case.
+        tv("Search class, method, RVA, category or return type, e.g. getGems, 225C6E0, Ads. Leave empty to see everything.", MR.style.TextAppearance_Material3_BodyMedium).apply {
+            typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(dp(4), dp(16), 0, dp(6)); setLineSpacing(0f, 1.25f)
+        }.top(8),
+        filterField.asView(),
+        historyPill,
+        filtersCard.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) },
+        showingText,
+        emptyText, sugList.top(0), moreBtn.top(4),
+        patchSelectedBtn.top(4),
+        btn("Patch all in a category", 2) { patchAllInCategory() }.top(4).also { patchAllBtn = it },
+        btn("Add shown to Batch list", 2) { sendToBatch() }.top(8).also { addBatchBtn = it },
+        label("RECENTLY PATCHED", cPrimary()),
+        card(title("Recently patched"), subtitle("Tap Use to fill one in again in Patch."),
+            recentList.top(4)),
+        label("PROFILES", cPrimary()), profCard,
+        label("EXPORT", cPrimary()), exp
+    )
+    filterField.edit.addTextChangedListener(object : TextWatcher {
+        override fun afterTextChanged(s: Editable?) {
+            filterField.edit.removeCallbacks(filterDebounce)
+            filterField.edit.postDelayed(filterDebounce, 150)
+        }
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+    })
+    // Search history: save a search only when it is finished (keyboard Done, or leaving
+    // the box), not on every key press, so "ge", "get", "getg" are not all stored.
+    filterField.edit.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+    filterField.edit.setOnEditorActionListener { _, _, _ -> saveSearchHistory(); false }
+    filterField.edit.setOnFocusChangeListener { _, focused -> if (!focused) saveSearchHistory() }
+    renderSuggestions(); refreshRecent()
+    return pg
+}
+
+internal fun MainActivity.catColor(c: String): Int = Hints.colorFor(c)
+
+internal fun MainActivity.catEmoji(c: String): String = Hints.emojiFor(c)
+
+internal fun MainActivity.effectText(s: Suggestion): String = when (s.kind) {
+    "bool" -> "Always returns " + s.value
+    else -> "Always returns " + s.value + " (" + s.kind + ")"
+}
+
+internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favKeys()): View {
+    val col = catColor(s.category)
+    val pill = tv("${catEmoji(s.category)}  ${s.category.uppercase()}" + if (isUiClass(s)) " • UI" else "", MR.style.TextAppearance_Material3_LabelSmall).apply {
+        typeface = fontTitle(); letterSpacing = 0.08f; setTextColor(col.toInt())
+        background = GradientDrawable().apply { setColor((col and 0x00FFFFFF) or 0x26000000); cornerRadius = dp(8).toFloat() }
+        setPadding(dp(8), dp(2), dp(8), dp(2))
+    }
+    val top = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        addView(pill); addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(hint("RVA 0x%X".format(s.rva)).apply { typeface = fontMono() })
+    }
+    // Split "QuestBoard.get__HasClaimableAchievements" into two labelled lines:
+    // Class: QuestBoard
+    // Method: get__HasClaimableAchievements
+    // Long method names wrap onto the next line instead of running off the card.
+    val classV = tv("Class: " + s.cls, MR.style.TextAppearance_Material3_TitleSmall).apply {
+        typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(0, dp(8), 0, 0)
+    }
+    val methodV = tv("Method: " + s.method, MR.style.TextAppearance_Material3_TitleSmall).apply {
+        typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(0, dp(2), 0, 0)
+    }
+    // Tier row: ● Safe / Powerful / Risky + WHY line — the user no longer has to guess.
+    val tier = hintTier(s)
+    val tierLabel = when (tier) { 0 -> "●  SAFE — TRY FIRST"; 2 -> "●  RISKY — BACKUP FIRST"; else -> "●  POWERFUL — TEST IT" }
+    val tierColor = when (tier) { 0 -> cSuccess(); 2 -> cError(); else -> cWarning() }
+    val tierV = tv(tierLabel, MR.style.TextAppearance_Material3_LabelSmall).apply { typeface = fontTitle(); setTextColor(tierColor.toInt()) }
+    val whyV = tv(whyText(s), MR.style.TextAppearance_Material3_BodySmall).apply { typeface = fontBody(); setTextColor(cOnVariant().toInt()); setPadding(0, dp(2), 0, 0) }
+    // Effect line is coloured: green = safe return-value patch, orange = check what it does first
+    val effect = tv(effectText(s), MR.style.TextAppearance_Material3_BodyMedium).apply {
+        typeface = fontBodyMedium(); setTextColor(cSuccess().toInt())
+    }
+    // ONE row: [☐] [★] [Copy] [Apply fix] [Edit] — compact buttons, own widths, nothing clipped.
+    val key = sugKey(s)
+    val check = CheckBox(this).apply {
+        isChecked = key in selectedKeys
+        minimumWidth = 0; setPadding(0, 0, 0, 0)
+        scaleX = 0.85f; scaleY = 0.85f // smaller tick box = ~8dp saved, still tappable
+        setOnCheckedChangeListener { _, c -> if (c) selectedKeys.add(key) else selectedKeys.remove(key); refreshPatchSelectedBtn() }
+    }
+    val star = compactBtn(if (key in favs) "★" else "☆") {
+        val f2 = favKeys(); if (key in f2) f2.remove(key) else f2.add(key); saveFavs(f2)
+        renderSuggestions(); toast(if (key in f2) "Added to Favorites" else "Removed from Favorites")
+    }
+    val copy = compactBtn("Copy") { copyText("patch", "0x%X  %s.%s  %s".format(s.rva, s.cls, s.method, s.patch())) }
+    lateinit var ap: MaterialButton
+    ap = compactBtn("Apply fix", 2) { quickApply(s) { ap.text = "Applied ✓" } }
+    val edit = compactBtn("Edit") { applySuggestion(s) }
+    // ONE row, NO scroll, NO clipping: weighted row fills the card exactly.
+    // Weights: ☐ 0.7 / ☆ 0.9 / Copy 1.0 / Apply fix 1.5 / Edit 0.9 = 5.0
+    // On a 360dp phone with 16dp card padding: ~328dp inside -> Apply fix ~98dp,
+    // Copy ~65dp, Edit ~59dp — every label fully visible, nothing out of border.
+    val actions = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(8), 0, 0)
+        fun addW(v: View, w: Float) = addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, w).apply { if (childCount > 0) marginStart = dp(4) })
+        addW(check, 0.7f); addW(star, 0.9f); addW(copy, 1.0f); addW(ap, 1.5f); addW(edit, 0.9f)
+    }
+    val patchedMark = if (key in patchedKeys) hintSuccess("✓ Patched this session") else null // 11. patched marker
+    return if (patchedMark != null) card(top, classV, methodV, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
+    else card(top, classV, methodV, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), actions)
+}
+
+internal fun MainActivity.saveSearchHistory() {
+    val q = filterField.text.trim(); if (q.length < 2) return
+    val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() && it != q }
+    prefs.edit().putString("search_history", (listOf(q) + h).take(10).joinToString("|||")).apply()
+}
+
+internal fun MainActivity.refreshCatChipLabels() {
+    // Demo: dropdown values + helper lines update on every render.
+    if (!categoryDropdownValueReady) return
+    val counts = HashMap<String, Int>()
+    for (s in st.suggestions) { val c = s.category; counts[c] = (counts[c] ?: 0) + 1 }
+    // Keep the ticked set, dropping any category the current group no longer
+    // offers (e.g. group changed) — never fall back to a single category.
+    // System is LAST in the All group, so it sits at the bottom of the picker;
+    // scroll the picker to the end to tick it.
+    if (!showFavsOnly) { selectedCats.retainAll(groupCats()); if (selectedCats.isEmpty()) selectedCats.addAll(groupCats()) }
+    selectedCategoryDisplay = categoryDisplay()
+    if (categoryDropdownValue.text.toString() != selectedCategoryDisplay) categoryDropdownValue.text = selectedCategoryDisplay
+    if (groupDropdownValueReady && groupDropdownValue.text.toString() != selectedGroup) groupDropdownValue.text = selectedGroup
+    if (filterDropdownValueReady) {
+        val total = st.suggestions.size
+        val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }
+        val fName = when (findFilterMode) { 1 -> "Patched ($p)"; 2 -> "New (${total - p})"; else -> "All ($total)" }
+        if (filterDropdownValue.text.toString() != fName) filterDropdownValue.text = fName
+    }
+    if (groupHelperTextReady) groupHelperText.text = if (selectedGroup == "All") "All groups — includes Unlocks & Timers." else "Group: $selectedGroup — ${groupCats().size} categories."
+    if (categoryHelperTextReady) categoryHelperText.text = "${groupCats().size} categories in this group • tick one or several • Favorites is always available."
+}
+
+internal fun MainActivity.updateSelBar() {
+    if (!selBarReady) return
+    selBarText.text = "${selectedKeys.size} selected"
+    selBar.visibility = if (selectedKeys.isNotEmpty() && curPage == 1) View.VISIBLE else View.GONE
+}
+
+internal fun MainActivity.refreshPatchSelectedBtn() {
+    updateSelBar()
+    if (!patchSelectedBtnReady) return
+    patchSelectedBtn.text = if (selectedKeys.isEmpty()) "Patch selected" else "Patch selected (${selectedKeys.size})"
+}
+
+internal fun MainActivity.paintFilterButtons() {
+    // All / Patched / New is a dropdown now; void functions are never suggested.
+}
+
+internal fun MainActivity.renderSuggestions() {
+    if (!sugListReady) return
+    paintFilterButtons()
+    // Dropdowns stay as picked — nothing to show/hide per render.
+    refreshCatChipLabels()
+    sugList.removeAllViews()
+    val favs = favKeys() // parsed ONCE per render, shared by filter + all cards
+    val list = filteredSuggestions(favs = favs)
+    updateShowingLine(list.take(sugLimit).size, list.size)
+    if (list.isEmpty()) {
+        emptyText.text = when {
+            st.dump == null -> "Run Analyse to see suggestions."
+            st.suggestions.isEmpty() -> "No non-void functions with matching names were found."
+            showFavsOnly -> "No favorites yet — tap ⭐ on a card to favorite it, then it shows here."
+            filterField.text.trim().isNotEmpty() -> "No matches for \"${filterField.text.trim()}\". Clear the search to see everything."
+            findFilterMode == 1 -> "Nothing patched yet — patch something and it shows here."
+            findFilterMode == 2 -> "Nothing new — everything here is already patched."
+            else -> "No matches. Change the filters."
+        }
+        emptyText.visibility = View.VISIBLE; moreBtn.visibility = View.GONE
+        // Nothing to patch yet — hide the action buttons instead of leaving
+        // tappable buttons that do nothing (same rule as Clear history).
+        if (patchSelectedBtnReady) patchSelectedBtn.visibility = View.GONE
+        if (patchAllBtnReady) patchAllBtn.visibility = View.GONE
+        if (addBatchBtnReady) addBatchBtn.visibility = View.GONE
+        if (techDetailsBtnReady) techDetailsBtn.visibility = if (st.dump == null) View.GONE else View.VISIBLE
+        return
+    }
+    emptyText.visibility = View.GONE
+    if (patchSelectedBtnReady) patchSelectedBtn.visibility = View.VISIBLE
+    if (patchAllBtnReady) patchAllBtn.visibility = View.VISIBLE
+    if (addBatchBtnReady) addBatchBtn.visibility = View.VISIBLE
+    if (techDetailsBtnReady) techDetailsBtn.visibility = View.VISIBLE
+    list.take(sugLimit).forEachIndexed { i, s ->
+        val c = suggestionCard(s, favs); sugList.addView(c); if (i < 10) c.enter(i * 30L)
+    }
+    if (list.size > sugLimit) { moreBtn.text = "Show more (" + (list.size - sugLimit) + " left)"; moreBtn.visibility = View.VISIBLE }
+    else moreBtn.visibility = View.GONE
+    refreshPatchSelectedBtn()
+}
+
+// One method = one card. The analyzer emits one Suggestion per keyword match,
+// so get_QuestFocusGroupChangeAllowed matched BOTH Bars and Daily and showed twice
+// with the same RVA 0x225C6E0. First occurrence wins (Bars sorts before Daily).
+
+internal fun MainActivity.dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
+
+internal fun MainActivity.filteredSuggestions(cat: String? = null, favs: Set<String> = favKeys()): List<Suggestion> {
+    val query = SmartProfile.Query.parse(filterField.text.trim())
+    val q = if (query.isEmpty) "" else "x"
+    // 4. Typing a name searches ALL categories — a name search should never be
+    //    hidden because its category chip is off. 5. Favorites also ignores chips.
+    val ignoreCats = q.isNotEmpty() || showFavsOnly
+    // Defensive: empty selectedCats (e.g. render fired mid-rebuild) must NOT
+    // filter everything out — chips default to all-checked, so empty means "all".
+    val activeCats = if (selectedCats.isEmpty()) cats.toSet() else selectedCats
+    return st.suggestions.filter {
+        (it.ret != "void") && // void functions are never suggested, anywhere
+            (ignoreCats || (if (cat == null) it.category in activeCats else it.category == cat)) &&
+            (showFavsOnly.not() || sugKey(it) in favs) &&
+            (q.isEmpty() || run {
+                val rvaHex = "%X".format(it.rva).lowercase()
+                val hay = (it.cls + "." + it.method + " " + it.category + " " + it.kind + " " + it.value + " " + it.ret + " " +
+                    whyText(it) + " " + (it.note ?: "")).lowercase()
+                query.matches(hay, rvaHex)
+            }) &&
+            (findFilterMode == 0 || (findFilterMode == 1 && (sugKey(it) in patchedKeys || it.rva in patchedRvas)) || (findFilterMode == 2 && sugKey(it) !in patchedKeys && it.rva !in patchedRvas))
+    }.distinctBy { it.rva } // safety net: even if a stale list ever contains a dup RVA, render it once
+        .sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
+}
+
+internal fun MainActivity.quickApply(s: Suggestion, done: () -> Unit) {
+    val p = st.patcher ?: return toast("Open a file first")
+    val off = toFileOffset(s.rva, true) ?: return toast("Address is not inside the file")
+    val data = try { Asm.assemble(s.patch(), is64()) } catch (e: Exception) { return toast("Value: ${e.message}") }
+    if (off < 0 || off + data.size > p.size()) return toast("Patch runs past the end of the file")
+    val auto = autoSwitch.isChecked
+    bg {
+        val old = applyOne(p, off, data, auto, s.cls + "." + s.method)
+        markPatched(s)
+        recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
+        log("0x%X  %s.%s -> %s  (was %s)".format(off, s.cls, s.method, s.patch(), Hex.fmt(old)))
+        setStatus("${p.journal.size} change(s) this session")
+        ui {
+            done(); renderSuggestions(); refreshRecent()
+            val sb = Snackbar.make(findViewById(android.R.id.content), "Patched " + s.method, Snackbar.LENGTH_LONG)
+            sb.setAnchorView(nav); sb.setAction("Undo") { undo(false) }; sb.show()
+        }
+    }
+}
+
+internal fun MainActivity.applySuggestion(s: Suggestion) {
+    offsetField.text = "%X".format(s.rva); rvaSwitch.isChecked = true
+    val i = types.indexOf(s.kind); if (i >= 0) selectType(i)
+    valueField.text = s.value; goPatch(0)
+    toast("Filled in ${s.cls}.${s.method}. Change it if you like, then apply.")
+}
+
+// 1. NEW: Patch ALL suggestions in one category — category picker, then a CONFIRM
+// dialog listing every function first, so nothing is patched blind. Same per-patch
+// path as Apply fix (applyOne): history, recent, patched marker, write-through.
+internal fun MainActivity.patchAllInCategory() {
+    if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyse first.")
+    if (st.patcher == null) return toast("Open a file first")
+    val withCounts = cats.map { c -> c to st.suggestions.count { it.category == c } }.filter { it.second > 0 }
+    if (withCounts.isEmpty()) return toast("No patchable suggestions found.")
+    MaterialAlertDialogBuilder(this).setTitle("Patch all in a category")
+        .setItems(withCounts.map { "${it.first} • ${it.second}" }.toTypedArray()) { _, i ->
+            val (cat, n) = withCounts[i]
+            val list = st.suggestions.filter { it.category == cat }
+            val preview = list.take(30).joinToString("\n") { "${it.cls}.${it.method}  →  ${it.patch()}" } +
+                if (list.size > 30) "\n… and ${list.size - 30} more" else ""
+            MaterialAlertDialogBuilder(this).setTitle("Patch all $n in $cat?")
+                .setMessage("Every one of these will be patched:\n\n$preview\n\nIf the game misbehaves, Start → Undo all reverts everything.")
+                .setPositiveButton("Patch all ($n)") { _, _ -> applyAllInCategory(list) }
+                .setNegativeButton("Cancel", null).show()
+        }.setNegativeButton("Cancel", null).show()
+}
+
+internal fun MainActivity.applyAllInCategory(list: List<Suggestion>) {
+    val p = st.patcher ?: return toast("Open a file first")
+    val auto = autoSwitch.isChecked
+    bg {
+        var applied = 0; var skipped = 0
+        for (s in list) {
+            val off = toFileOffset(s.rva, true)
+            val data = try { Asm.assemble(s.patch(), is64()) } catch (_: Exception) { skipped++; continue }
+            if (off == null || off < 0 || off + data.size > p.size()) { skipped++; continue }
+            applyOne(p, off, data, auto, s.cls + "." + s.method)
+            markPatched(s)
+            recordRecent(s.cls + "." + s.method, "%X".format(s.rva), s.kind, s.value)
+            applied++
+        }
+        log("Patch all: $applied applied, $skipped skipped")
+        setStatus("$applied patch(es) applied, $skipped skipped")
+        ui { renderSuggestions(); refreshRecent(); toast("Patched $applied, skipped $skipped") }
+    }
+}
+
+internal fun MainActivity.sendToBatch() {
+    if (st.suggestions.isEmpty()) return toast("Nothing yet. Run Analyse first.")
+    // Exactly what the current search / Group / Category / Filter show: nothing more, nothing duplicated.
+    val list = filteredSuggestions()
+    if (list.isEmpty()) return toast("No matches. Change the filters.")
+    fun add() {
+        val sb = StringBuilder()
+        for ((cat, items) in list.groupBy { it.category }) {
+            sb.append("# --- ").append(cat).append(" (").append(items.size).append(", review every line) ---\n")
+            for (s in items) {
+                sb.append("# ").append(s.cls).append('.').append(s.method).append(s.params).append("  returns ").append(s.ret).append('\n')
+                sb.append(s.batchLine()).append('\n')
+            }
+        }
+        val old = batchField.text
+        batchField.text = old + (if (old.isEmpty()) "" else "\n") + sb
+        goPatch(2); toast("Added ${list.size} patch(es). Delete lines you do not want and tap Check first.")
+    }
+    if (list.size > 100) MaterialAlertDialogBuilder(this).setTitle("Add ${list.size} patches?")
+        .setMessage("That is a lot. Narrow it with the search box or Category first, or add them all and delete lines you don't want.")
+        .setPositiveButton("Add all") { _, _ -> add() }.setNegativeButton("Cancel", null).show()
+    else add()
+}
+
+internal fun MainActivity.exportJson() {
+    if (st.dump == null) return toast("Run Analyse first")
+    createDoc(MainActivity.REQ_SAVE_JSON, "application/json", st.srcName.removeSuffix(".so").removeSuffix(".apk") + "_dump.json")
+}
+
+internal fun MainActivity.exportSuggestions() {
+    if (st.dump == null || st.suggestions.isEmpty()) return toast("No suggestions to export yet")
+    createDoc(MainActivity.REQ_SAVE_SUGG, "application/json", st.srcName.removeSuffix(".so").removeSuffix(".apk") + "_suggestions.json")
+}
