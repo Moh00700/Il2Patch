@@ -52,7 +52,7 @@ internal fun MainActivity.logError(what: String, e: Throwable) {
 }
 
 internal fun MainActivity.copyToClipboard(label: String, text: String) {
-    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+    (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
         .setPrimaryClip(android.content.ClipData.newPlainText(label, text))
 }
 
