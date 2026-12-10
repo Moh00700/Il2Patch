@@ -209,6 +209,13 @@ internal fun MainActivity.patchPage(): ScrollView {
     }
     dryCheck = sw("Dry run", false) // not shown any more: the Check and Apply list buttons decide; kept so saved state still restores
     batchResult = resultText()
+    batchBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    batchResult.addTextChangedListener(object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun afterTextChanged(s: android.text.Editable?) { renderBatch() }
+    })
+    renderBatch()
     val list = section(
         card(
             title("🔵  Patch list"),
@@ -219,7 +226,7 @@ internal fun MainActivity.patchPage(): ScrollView {
             row(btn("Check", 1) { runBatch(true) }, btn("Apply list", 0) { runBatch(false) }).top(8),
             row(btn("Clear", 2) { batchField.text = "" }, btn("Profiles…", 2) { showProfilesMenu() }).top(4),
             row(btn("Load .txt", 2) { pickText(MainActivity.REQ_LOAD_PATCHES) }, btn("Save .txt", 2) { saveText() }).top(4)),
-        card(title("📋  Result"), batchResult)
+        card(title("📋  Result"), batchBox, btn("Copy result", 2) { copyToClipboard("Il2Patch patch result", batchResult.text.toString()); toast("Result copied") }.top(10))
     )
     patternField = newField("Bytes with ?? wildcards", 1, true,
         "🔍 Example: FD 7B ?? A9 ?? ?? 00 91  —  ?? means “any byte”.")

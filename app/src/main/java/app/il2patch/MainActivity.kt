@@ -91,7 +91,8 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var returnResult: TextView
     internal lateinit var batchField: Field
     internal lateinit var dryCheck: MaterialSwitch
-    internal lateinit var batchResult: TextView
+    internal lateinit var batchResult: TextView // plain text of the last Check/Apply; not shown itself (see batchBox)
+    internal lateinit var batchBox: LinearLayout // the Result card contents, drawn from batchResult
     internal lateinit var patternField: Field
     internal lateinit var searchResult: TextView
     internal lateinit var gemsView: GemsView
