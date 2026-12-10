@@ -96,7 +96,7 @@ internal fun MainActivity.previewBytes() {
     val p = st.patcher ?: return toast("Open a file first")
     val v = parseHexLong(offsetField.text) ?: return toast("Offset must be hex")
     val off = toFileOffset(v, rvaSwitch.isChecked) ?: return toast("Address is not inside the file")
-    val data = try { resolveBytes(bytesField.text, thumbFor(v, rvaSwitch.isChecked)) } catch (e: Exception) { return toast("Bytes: ${e.message}") }
+    val data = try { resolveBytes(bytesField.text) { thumbFor(v, rvaSwitch.isChecked) } } catch (e: Exception) { return toast("Bytes: ${e.message}") }
     if (off < 0 || off + data.size > p.size()) return toast("Patch runs past the end of the file")
     val old = p.read(off, data.size)
     show(patchResult, "Preview — NOT written yet\nfile offset 0x%X\nold: %s\nnew: %s".format(off, Hex.fmt(old), Hex.fmt(data)))
@@ -252,17 +252,15 @@ internal fun MainActivity.patchPage(): ScrollView {
 internal fun MainActivity.is64() = st.elf?.machine != 0x28
 
 /**
- * 32-bit ARM only: should patch code at [addr] be written as Thumb? Known functions (after Analyse)
- * use their real mode. An unknown address defaults to Thumb, which il2cpp armv7 builds almost always use.
+ * 32-bit ARM only: is the code at [addr] Thumb? The mode is a property of each function, so it is only
+ * known for functions found by Analyse. For anything else we refuse to guess: wrong code crashes the game.
+ * (Raw hex bytes never need this.) Throws with a clear message when the mode is unknown.
  */
 internal fun MainActivity.thumbFor(addr: Long?, isRva: Boolean): Boolean {
     if (is64()) return false
-    if (addr != null) {
-        val rva = if (isRva) addr else st.elf?.toVaddr(addr)
-        val known = rva?.let { st.dump?.thumbMode(it) }
-        if (known != null) return known
-    }
-    return true
+    val rva = if (addr == null) null else if (isRva) addr else st.elf?.toVaddr(addr)
+    return rva?.let { st.dump?.thumbMode(it) }
+        ?: throw IllegalStateException("32-bit library: this address is not a function found by Analyse, so I can't tell if it is Thumb or ARM code. Run Analyse first, or enter raw hex bytes.")
 }
 
 internal fun MainActivity.parseHexLong(s: String): Long? = s.trim().removePrefix("0x").removePrefix("0X").toLongOrNull(16)
@@ -271,7 +269,7 @@ internal fun MainActivity.toFileOffset(v: Long, rva: Boolean): Long? {
     val e = st.elf; return if (rva && e != null) e.toFile(v) else v
 }
 
-internal fun MainActivity.resolveBytes(text: String, thumb: Boolean = false): ByteArray = Hex.parse(text) ?: Asm.assemble(text, is64(), thumb)
+internal fun MainActivity.resolveBytes(text: String, thumb: () -> Boolean = { false }): ByteArray = Hex.parse(text) ?: Asm.assemble(text, is64(), thumb())
 
 internal fun MainActivity.isWritable(uri: Uri): Boolean =
     checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED ||
@@ -320,7 +318,7 @@ internal fun MainActivity.doPatch() {
     val p = st.patcher ?: return toast("Open a file first")
     val v = parseHexLong(offsetField.text) ?: return toast("Offset must be hex")
     val off = toFileOffset(v, rvaSwitch.isChecked) ?: return toast("Address is not inside the file")
-    val data = try { resolveBytes(bytesField.text, thumbFor(v, rvaSwitch.isChecked)) } catch (e: Exception) { return toast("Bytes: ${e.message}") }
+    val data = try { resolveBytes(bytesField.text) { thumbFor(v, rvaSwitch.isChecked) } } catch (e: Exception) { return toast("Bytes: ${e.message}") }
     if (off < 0 || off + data.size > p.size()) return toast("Patch runs past the end of the file")
     val auto = autoSwitch.isChecked
     bg {
