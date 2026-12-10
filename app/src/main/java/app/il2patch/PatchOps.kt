@@ -171,6 +171,7 @@ internal fun MainActivity.patchPage(): ScrollView {
     valueField = newField("Value, e.g. 10000", 1, true,
         "💡 What should the function return? For gems = 999999, for bool = true / false, for price = 0.")
     returnResult = resultText()
+    val returnBox = styledResult(returnResult)
     val value = section(
         card(
             title("🟢  Make the function return a value"),
@@ -180,13 +181,14 @@ internal fun MainActivity.patchPage(): ScrollView {
             row(btn("Preview", 2) { previewValue() }, btn("Patch function", 0) { doReturnValue() }).top(12),
             row(btn("Save preset", 2) { saveCurrentAsPreset() }, btn("Apply preset", 2) { applyPresetDialog() }).top(4),
             row(btn("Export", 2) { exportPresetDialog() }, btn("Import", 2) { pickText(MainActivity.REQ_IMPORT_PRESET) }).top(4)),
-        card(title("📋  Result"), subtitle("If it says “runs past end”, your address is wrong."), returnResult)
+        card(title("📋  Result"), subtitle("If it says “runs past end”, your address is wrong."), returnBox)
     )
     bytesField = newField("New bytes: hex or assembly", 3, true,
         "Two ways: HEX like 1F 20 03 D5  OR  assembly like mov w0, #1; ret. Tap Presets if you're not sure.")
     lenField = newField("Bytes to read", 1, true, "How many bytes to show when you tap Read. 64 is enough to see the start of a function.")
     if (lenField.text.isBlank()) lenField.text = "64"
     patchResult = resultText()
+    val patchBox = styledResult(patchResult)
     val bytes = section(
         card(
             title("🟠  Write bytes"),
@@ -194,7 +196,7 @@ internal fun MainActivity.patchPage(): ScrollView {
             bytesField.asView(),
             row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply", 0) { doPatch() })),
         card(title("👀  Read bytes"), subtitle("See what's really at the address before you change it."), lenField.asView(), btn("Read at address", 1) { doRead() }.top(8)),
-        card(title("📋  Result"), patchResult)
+        card(title("📋  Result"), patchBox)
     )
     batchField = newField("Patch list", 9, true,
         "One patch per line. # = comment (ignored).")
@@ -231,13 +233,18 @@ internal fun MainActivity.patchPage(): ScrollView {
     patternField = newField("Bytes with ?? wildcards", 1, true,
         "🔍 Example: FD 7B ?? A9 ?? ?? 00 91  —  ?? means “any byte”.")
     searchResult = resultText()
+    val searchBox = styledResult(searchResult) { h ->
+        val f = parseHexLong(h.file); val v = h.rva?.let { parseHexLong(it) }
+        val use = if (rvaSwitch.isChecked && v != null) v else f
+        if (use != null) { offsetField.text = "%X".format(use); goPatch(0) }
+    }
     val search = section(
         card(
             title("🟣  Find a byte pattern"),
             subtitle("Find code by its bytes, not its address — survives game updates."),
             patternField.asView(), btn("Search", 2) { doFind() }.top(8),
             hint("Tap a match to use it as your target address.").top(6)),
-        card(title("🎯  Matches"), searchResult)
+        card(title("🎯  Matches"), searchBox)
     )
     // 8. Compare — last patch, old vs new, side by side.
     val compare = section(

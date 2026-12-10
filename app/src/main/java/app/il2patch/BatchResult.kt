@@ -73,7 +73,7 @@ internal fun MainActivity.renderBatch() {
     if (p.other.isNotEmpty()) for (t in p.other) batchBox.addView(cell(t, cWarning(), 12f).top(6))
 }
 
-private fun MainActivity.byteRow(k: String, bytes: String, color: Int) = LinearLayout(this).apply {
+internal fun MainActivity.byteRow(k: String, bytes: String, color: Int) = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(1), 0, dp(1))
     addView(tv(k, MR.style.TextAppearance_Material3_BodySmall).apply { typeface = fontMono(); textSize = 11.5f; setTextColor(cOnVariant()) },
         LinearLayout.LayoutParams(dp(34), WRAP_CONTENT))
