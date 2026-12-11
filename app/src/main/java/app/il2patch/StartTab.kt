@@ -95,7 +95,7 @@ internal fun MainActivity.startPage(): View {
     val undoCard = card(
         title("Undo"),
         subtitle("Revert the last patch, or every patch of this session."),
-        row(btn("Undo last", 1) { undo(false) }, btn("Undo all", 3) { undo(true) }).top(12))
+        row(btn("Undo last", 2) { undo(false) }, btn("Undo all", 2) { undo(true) }).top(12))
     // Files Info sits right under the two import rows, structured, in load order.
     filesInfoStatus = tv("", MR.style.TextAppearance_Material3_BodyLarge).apply {
         typeface = fontBodyMedium(); setTextColor(cOnVariant().toInt()); setPadding(dp(8), 0, 0, 0)

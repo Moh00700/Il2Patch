@@ -129,6 +129,10 @@ internal fun MainActivity.singleChipRow(labels: List<String>, buttons: ArrayList
         b.id = View.generateViewId(); b.text = label; b.isAllCaps = false; b.isCheckable = true
         b.typeface = fontBodyMedium(); styleSegButton(b)
         b.setPadding(if (scroll) dp(16) else dp(4), 0, if (scroll) dp(16) else dp(4), 0)
+        if (!scroll) { // weighted chips share the width exactly: shrink the text a little on narrow phones instead of cutting it
+            b.maxLines = 1
+            b.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
         b.setOnClickListener { onPick(idx) }
         buttons.add(b)
         row.addView(b, if (scroll) LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { if (idx > 0) marginStart = dp(6) }

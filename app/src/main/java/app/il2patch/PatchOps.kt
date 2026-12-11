@@ -167,7 +167,7 @@ internal fun MainActivity.compareLastPatch() {
 // ---------- PATCH TAB ----------
 internal fun MainActivity.patchPage(): ScrollView {
     // Type chips: separate gradient/outline chips, same as Find categories (no toggle group)
-    val typeRow = singleChipRow(types, typeButtons, curType, { selectType(it) }, 12, scroll = true)
+    val typeRow = singleChipRow(types, typeButtons, curType, { selectType(it) }, 12)
     valueField = newField("Value, e.g. 10000", 1, true,
         "💡 What should the function return? For gems = 999999, for bool = true / false, for price = 0.")
     returnResult = resultText()
