@@ -104,4 +104,14 @@ class DocParsersTest {
         assertEquals("https://commons.example/c", e.url)
         assertEquals(2, e.notes.size)
     }
+
+    @Test fun abiPick() {
+        assertEquals("arm64-v8a", AbiPick.abiOf("lib/arm64-v8a/libil2cpp.so"))
+        assertEquals("", AbiPick.abiOf("libil2cpp.so"))
+        val sorted = listOf("lib/x86/libil2cpp.so", "lib/armeabi-v7a/libil2cpp.so", "lib/arm64-v8a/libil2cpp.so", "weird/libil2cpp.so")
+            .sortedBy { AbiPick.rank(AbiPick.abiOf(it)) }
+        assertEquals("lib/arm64-v8a/libil2cpp.so", sorted[0]); assertEquals("weird/libil2cpp.so", sorted[3])
+        assertEquals("armeabi-v7a  ·  1.0 MB", AbiPick.label("lib/armeabi-v7a/libil2cpp.so", 1048576, false))
+        assertEquals("arm64-v8a  (recommended)", AbiPick.label("lib/arm64-v8a/libil2cpp.so", -1, true))
+    }
 }

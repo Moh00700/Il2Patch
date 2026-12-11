@@ -314,10 +314,10 @@ internal fun MainActivity.autoPickFromBundle(bundle: File) {
     val inners = try { ApkTools.listInnerApks(bundle) } catch (e: Exception) { ui { toast("Could not read this bundle: ${e.message}") }; return }
     if (inners.isEmpty()) { ui { toast("No APK files found inside this bundle") }; return }
     val inApk = File(cacheDir, "input.apk"); val probe = File(cacheDir, "probe.apk")
-    var libInner: String? = null; var metaFile: File? = null
+    val libs = ArrayList<Triple<String, String, Long>>() // inner apk, lib path inside it, size
+    var metaFile: File? = null
     try {
         for (n in inners) {
-            if (libInner != null && metaFile != null) break
             java.util.zip.ZipFile(bundle).use { z ->
                 val e = z.getEntry(n) ?: return@use
                 z.getInputStream(e).use { i -> FileOutputStream(probe).use { o -> copyStream(i, o, "Scanning ${n.substringAfterLast('/')}") } }
@@ -326,33 +326,48 @@ internal fun MainActivity.autoPickFromBundle(bundle: File) {
                 val m = try { extractMetaFromApk(probe) } catch (_: Exception) { null }
                 if (m != null && isValidMetadata(m)) metaFile = m
             }
-            if (libInner == null && ApkTools.listCandidates(probe).any { it.endsWith("libil2cpp.so") }) {
-                probe.copyTo(inApk, true); libInner = n
+            val lp = ApkTools.listCandidates(probe).firstOrNull { it.endsWith("libil2cpp.so") }
+            if (lp != null) {
+                val size = java.util.zip.ZipFile(probe).use { it.getEntry(lp)?.size ?: -1L }
+                libs.add(Triple(n, lp, size))
             }
         }
     } catch (e: Exception) { ui { toast("Could not scan this bundle: ${e.message}") }; return }
     finally { probe.delete() }
-    if (libInner == null) { ui { toast("No libil2cpp.so found in this bundle") }; setStatus("No libil2cpp.so found."); return }
-    st.bundleFile = bundle; st.bundleInner = libInner; st.apkFile = inApk; st.apkEntry = null
-    if (metaFile != null) {
-        val old = st.metaFile; if (old != null && old != metaFile) old.delete()
-        st.metaFile = metaFile; st.metaName = "global-metadata.dat (from ${st.srcName})"
-        prefs.edit().putString("last_meta_path", metaFile.absolutePath).putString("last_meta_name", st.metaName).apply()
+    if (libs.isEmpty()) { ui { toast("No libil2cpp.so found in this bundle") }; setStatus("No libil2cpp.so found."); return }
+    val sorted = libs.sortedBy { AbiPick.rank(AbiPick.abiOf(it.second)) }
+    fun load(inner: String) {
+        java.util.zip.ZipFile(bundle).use { z ->
+            val e = z.getEntry(inner) ?: return
+            z.getInputStream(e).use { i -> FileOutputStream(inApk).use { o -> copyStream(i, o, "Extracting ${inner.substringAfterLast('/')}") } }
+        }
+        st.bundleFile = bundle; st.bundleInner = inner; st.apkFile = inApk; st.apkEntry = null
+        val mf = metaFile
+        if (mf != null) {
+            val old = st.metaFile; if (old != null && old != mf) old.delete()
+            st.metaFile = mf; st.metaName = "global-metadata.dat (from ${st.srcName})"
+            prefs.edit().putString("last_meta_path", mf.absolutePath).putString("last_meta_name", st.metaName).apply()
+        }
+        autoPickFromApk(inApk)
     }
-    autoPickFromApk(inApk)
+    if (sorted.size == 1) { load(sorted[0].first); return }
+    ui { showAbiDialog(sorted.map { Pair(it.second, it.third) }) { idx -> bg { load(sorted[idx].first) } } }
 }
 
 // APK import, no picking: find libil2cpp.so, preferring arm64-v8a, extract it
 // to work, and pull global-metadata.dat out of the same APK — so one APK
 // pick loads BOTH files. Runs inside loadSource's bg{} — never on the UI thread.
-internal fun MainActivity.autoPickFromApk(apk: File) {
+internal fun MainActivity.autoPickFromApk(apk: File, chosen: String? = null) {
     val names = ApkTools.listCandidates(apk)
-    val abiRank = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-    // lib/<abi>/libil2cpp.so — rank by ABI, arm64 first. Split APKs can carry
-    // one libil2cpp.so per ABI; picking arm64 on an arm64 phone is always right.
-    val lib = names.filter { it.endsWith("libil2cpp.so") }
-        .minByOrNull { e -> abiRank.indexOf(e.split("/").getOrNull(1) ?: "").let { if (it < 0) 99 else it } }
-        ?: names.firstOrNull { it.endsWith("libil2cpp.so") }
+    // lib/<abi>/libil2cpp.so. One ABI: load it. More than one (e.g. arm64-v8a and armeabi-v7a):
+    // ask which one, arm64-v8a listed first.
+    val libs = names.filter { it.endsWith("libil2cpp.so") }.sortedBy { AbiPick.rank(AbiPick.abiOf(it)) }
+    if (chosen == null && libs.size > 1) {
+        val sizes = try { java.util.zip.ZipFile(apk).use { z -> libs.map { z.getEntry(it)?.size ?: -1L } } } catch (_: Exception) { libs.map { -1L } }
+        ui { showAbiDialog(libs.indices.map { Pair(libs[it], sizes[it]) }) { idx -> bg { autoPickFromApk(apk, libs[idx]) } } }
+        return
+    }
+    val lib = chosen ?: libs.firstOrNull()
     if (lib == null) { ui { showEntryDialog(names) }; return } // no libil2cpp.so: let the user pick another .so
     try {
         java.util.zip.ZipFile(apk).use { z ->
@@ -372,6 +387,16 @@ internal fun MainActivity.autoPickFromApk(apk: File) {
         }
     } catch (_: Exception) { /* metadata stays as-is — Analyse will ask for it */ }
     finishLoad("${st.srcName} > $lib (auto) + metadata")
+}
+
+/** Which architecture to load when the APK has several libil2cpp.so. items = (path of lib, size in bytes). */
+internal fun MainActivity.showAbiDialog(items: List<Pair<String, Long>>, onPick: (Int) -> Unit) {
+    val labels = items.mapIndexed { i, (path, size) -> AbiPick.label(path, size, i == 0) }
+    MaterialAlertDialogBuilder(this).setTitle("Choose the architecture")
+        .setMessage("This APK has more than one libil2cpp.so. Patch the one that matches the phone the game runs on (most phones: arm64-v8a).")
+        .setItems(labels.toTypedArray()) { _, i -> onPick(i) }
+        .setNegativeButton("Cancel") { _, _ -> toast("Nothing loaded") }
+        .setCancelable(false).show()
 }
 
 internal fun MainActivity.showEntryDialog(names: List<String>) {

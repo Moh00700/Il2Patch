@@ -105,3 +105,15 @@ object UpdateProgress {
     }
     fun percent(done: Long, total: Long): Int = if (total <= 0) 0 else ((done * 100) / total).toInt().coerceIn(0, 100)
 }
+
+object AbiPick {
+    private val order = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+    /** "lib/arm64-v8a/libil2cpp.so" -> "arm64-v8a" ("" when the path has no abi folder). */
+    fun abiOf(path: String): String = path.split("/").let { if (it.size >= 3 && it[0] == "lib") it[1] else "" }
+    fun rank(abi: String): Int = order.indexOf(abi).let { if (it < 0) 99 else it }
+    fun label(path: String, size: Long, recommended: Boolean): String {
+        val abi = abiOf(path).ifEmpty { path }
+        val mb = if (size > 0) String.format(java.util.Locale.US, "  ·  %.1f MB", size / 1048576.0) else ""
+        return abi + mb + if (recommended) "  (recommended)" else ""
+    }
+}
