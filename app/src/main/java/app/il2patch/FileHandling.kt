@@ -368,10 +368,14 @@ internal fun MainActivity.autoPickFromApk(apk: File, chosen: String? = null) {
         return
     }
     val lib = chosen ?: libs.firstOrNull()
-    if (lib == null) { ui { showEntryDialog(names) }; return } // no libil2cpp.so: let the user pick another .so
+    if (lib == null) { // only libil2cpp.so is offered: no list of other .so files
+        ui { toast("No libil2cpp.so in this APK. Il2Patch works with Unity IL2CPP games only.") }
+        setStatus("No libil2cpp.so found in this APK.")
+        return
+    }
     try {
         java.util.zip.ZipFile(apk).use { z ->
-            val e = z.getEntry(lib) ?: run { ui { showEntryDialog(names) }; return }
+            val e = z.getEntry(lib) ?: run { ui { toast("Could not find $lib in the APK") }; return }
             z.getInputStream(e).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Extracting libil2cpp.so") } }
         }
     } catch (e: Exception) { ui { toast("Could not read libil2cpp.so from this APK: ${e.message}") }; return }
@@ -387,24 +391,6 @@ internal fun MainActivity.autoPickFromApk(apk: File, chosen: String? = null) {
         }
     } catch (_: Exception) { /* metadata stays as-is — Analyse will ask for it */ }
     finishLoad("${st.srcName} > $lib (auto) + metadata")
-}
-
-internal fun MainActivity.showEntryDialog(names: List<String>) {
-    if (names.isEmpty()) { toast("No .so files found in this APK"); setStatus("No .so files found."); return }
-    MaterialAlertDialogBuilder(this).setTitle("Pick the file to patch")
-        .setItems(names.toTypedArray()) { _, i -> extractEntry(names[i]) }
-        .setNegativeButton("Cancel", null).show()
-}
-
-internal fun MainActivity.extractEntry(name: String) {
-    val af = st.apkFile ?: return
-    bg {
-        java.util.zip.ZipFile(af).use { z ->
-            val e = z.getEntry(name)
-            z.getInputStream(e).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Extracting") } }
-        }
-        st.apkEntry = name; finishLoad("${st.srcName} > $name")
-    }
 }
 
 /** One-line warning for library types the patcher cannot handle well, or null when all is fine. */
