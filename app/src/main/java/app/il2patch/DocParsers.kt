@@ -111,6 +111,15 @@ object AbiPick {
     /** "lib/arm64-v8a/libil2cpp.so" -> "arm64-v8a" ("" when the path has no abi folder). */
     fun abiOf(path: String): String = path.split("/").let { if (it.size >= 3 && it[0] == "lib") it[1] else "" }
     fun rank(abi: String): Int = order.indexOf(abi).let { if (it < 0) 99 else it }
+    /** Short plain-words description of an architecture, and whether this app can patch it. */
+    fun describe(abi: String): String = when (abi) {
+        "arm64-v8a" -> "64-bit ARM  ·  almost every modern phone"
+        "armeabi-v7a" -> "32-bit ARM  ·  older phones and some games"
+        "x86_64" -> "64-bit Intel  ·  emulators. Cannot be patched here"
+        "x86" -> "32-bit Intel  ·  old emulators. Cannot be patched here"
+        else -> "Unknown architecture"
+    }
+    fun sizeText(size: Long): String = if (size > 0) String.format(java.util.Locale.US, "%.1f MB", size / 1048576.0) else ""
     fun label(path: String, size: Long, recommended: Boolean): String {
         val abi = abiOf(path).ifEmpty { path }
         val mb = if (size > 0) String.format(java.util.Locale.US, "  ·  %.1f MB", size / 1048576.0) else ""

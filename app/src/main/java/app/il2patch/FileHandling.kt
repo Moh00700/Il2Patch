@@ -60,7 +60,7 @@ internal fun MainActivity.closeFiles() {
         .setMessage("Patches that were not saved to a file or built into an APK are lost. Your backups stay.")
         .setPositiveButton("Close") { _, _ ->
             bg {
-                st.dump?.close(); st.dump = null; st.generic = false; st.genericThumb = emptyMap(); st.suggestions = emptyList(); st.dumpReport = ""
+                st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
                 st.patcher = null; st.elf = null; st.apkFile = null; st.apkEntry = null; st.bundleFile = null; st.bundleInner = null
                 st.srcUri = null; st.srcName = ""; st.metaFile = null; st.metaName = ""
                 history.clear(); clearPatched(); lastPatch = null; selectedKeys.clear()
@@ -105,7 +105,6 @@ internal fun MainActivity.refreshFilesInfo() {
         if (d != null) filesInfoBody.addView(filesInfoLine("Analysing done: ${d.resolvedMethods} methods, ${st.suggestions.size} suggestions", false))
         else filesInfoBody.addView(filesInfoLine("Analysing not run yet.", false))
     }
-    if (st.generic) filesInfoBody.addView(filesInfoLine("Analysing done (names only): ${st.genericNamed} named functions, ${st.suggestions.size} suggestions", false))
 }
 
 // 1. Auto-backup: timestamped, newest 3 overall, identical content stored once, in filesDir/backups/
@@ -277,7 +276,7 @@ internal fun MainActivity.queryName(uri: Uri): String {
 
 internal fun MainActivity.loadSource(uri: Uri) {
     bg {
-        st.dump?.close(); st.dump = null; st.generic = false; st.genericThumb = emptyMap(); st.suggestions = emptyList(); st.dumpReport = ""
+        st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""
         // New file: drop the previous game's undo history so it can't be written into this one.
         history.clear(); clearPatched(); lastPatch = null
         ui { showTech(""); sumText.text = summaryLine(); refreshHistory(); renderSuggestions(); refreshHint() }
@@ -388,16 +387,6 @@ internal fun MainActivity.autoPickFromApk(apk: File, chosen: String? = null) {
         }
     } catch (_: Exception) { /* metadata stays as-is — Analyse will ask for it */ }
     finishLoad("${st.srcName} > $lib (auto) + metadata")
-}
-
-/** Which architecture to load when the APK has several libil2cpp.so. items = (path of lib, size in bytes). */
-internal fun MainActivity.showAbiDialog(items: List<Pair<String, Long>>, onPick: (Int) -> Unit) {
-    val labels = items.mapIndexed { i, (path, size) -> AbiPick.label(path, size, i == 0) }
-    MaterialAlertDialogBuilder(this).setTitle("Choose the architecture")
-        .setMessage("This APK has more than one libil2cpp.so. Patch the one that matches the phone the game runs on (most phones: arm64-v8a).")
-        .setItems(labels.toTypedArray()) { _, i -> onPick(i) }
-        .setNegativeButton("Cancel") { _, _ -> toast("Nothing loaded") }
-        .setCancelable(false).show()
 }
 
 internal fun MainActivity.showEntryDialog(names: List<String>) {

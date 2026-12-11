@@ -113,5 +113,8 @@ class DocParsersTest {
         assertEquals("lib/arm64-v8a/libil2cpp.so", sorted[0]); assertEquals("weird/libil2cpp.so", sorted[3])
         assertEquals("armeabi-v7a  ·  1.0 MB", AbiPick.label("lib/armeabi-v7a/libil2cpp.so", 1048576, false))
         assertEquals("arm64-v8a  (recommended)", AbiPick.label("lib/arm64-v8a/libil2cpp.so", -1, true))
+        assertTrue(AbiPick.describe("armeabi-v7a").startsWith("32-bit ARM"))
+        assertTrue(AbiPick.describe("x86").contains("Cannot be patched"))
+        assertEquals("1.0 MB", AbiPick.sizeText(1048576)); assertEquals("", AbiPick.sizeText(-1))
     }
 }

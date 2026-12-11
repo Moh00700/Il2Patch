@@ -274,7 +274,7 @@ internal fun MainActivity.is64() = st.elf?.machine != 0x28
 internal fun MainActivity.thumbFor(addr: Long?, isRva: Boolean): Boolean {
     if (is64()) return false
     val rva = if (addr == null) null else if (isRva) addr else st.elf?.toVaddr(addr)
-    return rva?.let { st.dump?.thumbMode(it) ?: if (st.generic) st.genericThumb[it] else null }
+    return rva?.let { st.dump?.thumbMode(it) }
         ?: throw IllegalStateException("32-bit library: this address is not a function found by Analyse, so I can't tell if it is Thumb or ARM code. Run Analyse first, or enter raw hex bytes.")
 }
 

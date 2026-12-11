@@ -231,3 +231,38 @@ internal fun MainActivity.showLicenses() {
     close.setOnClickListener { dialog.dismiss() }
     dialog.show()
 }
+
+// ---------- Architecture picker (APK / bundle with several libil2cpp.so) ----------
+/** items = (path of the library, size in bytes), best choice first. */
+internal fun MainActivity.showAbiDialog(items: List<Pair<String, Long>>, onPick: (Int) -> Unit) {
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)) }
+    col.addView(hint("This APK has more than one libil2cpp.so. Pick the one that matches the phone the game runs on.").apply { setPadding(0, 0, 0, dp(8)) })
+    val cancel = dialogButton("Cancel", 2)
+    val dialog = MaterialAlertDialogBuilder(this).setTitle("Choose the architecture")
+        .setView(dialogShell(col, cancel to 1f)).setCancelable(false).create()
+    items.forEachIndexed { i, (path, size) ->
+        val abi = AbiPick.abiOf(path).ifEmpty { path }
+        val patchable = abi == "arm64-v8a" || abi == "armeabi-v7a"
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(context).apply { text = "●"; textSize = 10f; setTextColor(if (patchable) cSuccess() else cOnVariant()) },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
+            addView(TextView(context).apply { text = abi; typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 14f; setTextColor(cOnSurface()) })
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(TextView(context).apply { text = AbiPick.sizeText(size); typeface = fontMono(); textSize = 12f; setTextColor(cOnVariant()) })
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = outlineDrawable(14)
+            isClickable = true; isFocusable = true
+            addView(top)
+            addView(hint(AbiPick.describe(abi)).apply { setPadding(dp(18), dp(3), 0, 0) })
+            if (i == 0 && patchable) addView(TextView(context).apply {
+                text = "RECOMMENDED"; typeface = fontTitle(); textSize = 10.5f; letterSpacing = 0.08f; setTextColor(cSuccess()); setPadding(dp(18), dp(6), 0, 0)
+            })
+            setOnClickListener { dialog.dismiss(); onPick(i) }
+        }
+        col.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
+    }
+    cancel.setOnClickListener { dialog.dismiss(); toast("Nothing loaded") }
+    dialog.show()
+}

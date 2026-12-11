@@ -139,7 +139,7 @@ internal fun MainActivity.refreshHint() {
     if (!hintTextReady) return
     hintText.text = when {
         st.patcher == null -> "Step 1: open libil2cpp.so or the game's APK."
-        !st.analysed -> "Step 2: go to Find and tap Analyse. The app lists functions worth patching."
+        st.dump == null -> "Step 2: go to Find and tap Analyse. The app lists functions worth patching."
         else -> "Step 3: in Find, tap Apply fix on a function, then save from this page."
     }
 }

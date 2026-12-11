@@ -187,7 +187,7 @@ internal fun MainActivity.findPage(): ScrollView {
     techDetailsBtn = techBtn!!
     val run = card(
         title("Analyse"),
-        subtitle("Finds the methods that control gems, coins, ads, premium and more. Names are hints — always test in-game. Other libraries (not libil2cpp) are analysed by their own function names; stripped ones have none."),
+        subtitle("Finds the methods that control gems, coins, ads, premium and more. Names are hints — always test in-game."),
         row(btn("Analyse", 0) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
         techBtn!!.top(8), techBox.top(8))
     // GROUP / CATEGORY / FILTER are DROPDOWNS in ONE card, identical to the live demo.
@@ -423,8 +423,8 @@ internal fun MainActivity.renderSuggestions() {
     updateShowingLine(list.take(sugLimit).size, list.size)
     if (list.isEmpty()) {
         emptyText.text = when {
-            !st.analysed -> "Run Analyse to see suggestions."
-            st.suggestions.isEmpty() -> if (st.generic) "No named functions were found. This library is stripped (no exported names), so use Patch by address or the pattern search." else "No non-void functions with matching names were found."
+            st.dump == null -> "Run Analyse to see suggestions."
+            st.suggestions.isEmpty() -> "No non-void functions with matching names were found."
             showFavsOnly -> "No favorites yet — tap ⭐ on a card to favorite it, then it shows here."
             filterField.text.trim().isNotEmpty() -> "No matches for \"${filterField.text.trim()}\". Clear the search to see everything."
             findFilterMode == 1 -> "Nothing patched yet — patch something and it shows here."
@@ -444,7 +444,7 @@ internal fun MainActivity.renderSuggestions() {
     if (patchSelectedBtnReady) patchSelectedBtn.visibility = View.VISIBLE
     if (patchAllBtnReady) patchAllBtn.visibility = View.VISIBLE
     if (addBatchBtnReady) addBatchBtn.visibility = View.VISIBLE
-    if (techDetailsBtnReady) techDetailsBtn.visibility = if (st.dump == null) View.GONE else View.VISIBLE
+    if (techDetailsBtnReady) techDetailsBtn.visibility = View.VISIBLE
     list.take(sugLimit).forEachIndexed { i, s ->
         val c = suggestionCard(s, favs); sugList.addView(c); if (i < 10) c.enter(i * 30L)
     }
@@ -576,13 +576,11 @@ internal fun MainActivity.sendToBatch() {
 }
 
 internal fun MainActivity.exportJson() {
-    if (st.generic) return toast("Full JSON export is only for IL2CPP analysis")
     if (st.dump == null) return toast("Run Analyse first")
     createDoc(MainActivity.REQ_SAVE_JSON, "application/json", st.srcName.removeSuffix(".so").removeSuffix(".apk") + "_dump.json")
 }
 
 internal fun MainActivity.exportSuggestions() {
-    if (st.generic) return toast("Suggestion export is only for IL2CPP analysis")
     if (st.dump == null || st.suggestions.isEmpty()) return toast("No suggestions to export yet")
     createDoc(MainActivity.REQ_SAVE_SUGG, "application/json", st.srcName.removeSuffix(".so").removeSuffix(".apk") + "_suggestions.json")
 }
