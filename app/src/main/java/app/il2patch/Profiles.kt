@@ -155,7 +155,7 @@ internal fun MainActivity.saveSmartProfile() {
 
 internal fun MainActivity.applySmartProfile() {
     val l = smartProfiles(); if (l.isEmpty()) return toast("No smart profiles yet")
-    if (st.dump == null || st.suggestions.isEmpty()) return toast("Run Analyse first, then apply a profile")
+    if (!st.analysed || st.suggestions.isEmpty()) return toast("Run Analyse first, then apply a profile")
     if (st.patcher == null) return toast("Open a file first")
     MaterialAlertDialogBuilder(this).setTitle("Apply smart profile")
         .setItems(l.map { it.optString("name") + "  •  " + it.getJSONArray("entries").length() }.toTypedArray()) { _, i ->

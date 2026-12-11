@@ -173,7 +173,8 @@ internal fun MainActivity.startPage(): View {
 // Per-category counts already live inside the chips ("Resources • 12"), so the
 // old "Found 114 resources, 400 ads, ..." wall is gone.
 internal fun MainActivity.summaryLine(): String {
-    if (st.dump == null) return "Nothing analysed yet."
+    if (!st.analysed) return "Nothing analysed yet."
+    if (st.generic) return "Finished Analysing: ${st.suggestions.size} suggestions (${st.genericNamed} named functions, names only)"
     return "Finished Analysing: ${st.suggestions.size} suggestions"
 }
 
@@ -246,7 +247,11 @@ internal fun MainActivity.doAnalyze() {
     cancelAnalyze = false; cancelAnalyzeBtn.visibility = View.VISIBLE
     bg {
         try {
-        st.dump?.close(); st.dump = null; st.suggestions = emptyList(); ui { renderSuggestions() }
+        st.dump?.close(); st.dump = null; st.generic = false; st.genericThumb = emptyMap(); st.suggestions = emptyList(); ui { renderSuggestions() }
+        // Not libil2cpp (e.g. libunity.so, libUE4.so, libgame.so): there is no metadata for it, so Analyse reads
+        // the library's own function names instead.
+        val libName = (st.apkEntry ?: st.srcName).substringAfterLast('/').lowercase()
+        if (!libName.contains("il2cpp")) { analyzeGeneric(); return@bg }
         var mf = st.metaFile; val apk = st.apkFile
         if (mf == null && apk != null) {
             mf = extractMetaFromApk(apk)
@@ -279,5 +284,25 @@ internal fun MainActivity.doAnalyze() {
             ui { sumText.text = "Analysing failed. Details below."; showTech(rep); techBox.visibility = View.VISIBLE }
         }
         } finally { analyzing = false; PatchService.stop(this); ui { if (cancelAnalyzeBtnReady) cancelAnalyzeBtn.visibility = View.GONE } }
+    }
+}
+
+// Generic ELF Analyse: named functions of any .so (exports / symbol table), same name hints, no metadata.
+internal fun MainActivity.analyzeGeneric() {
+    setStatus("Reading function names...")
+    val res = ElfSymbols.read(work)
+    if (cancelAnalyze) { ui { sumText.text = "Analyse cancelled. Tap Analyse to try again." }; setStatus("Analyse cancelled"); return }
+    val elf = st.elf
+    val out = GenericAnalysis.run(res.syms) { v -> elf?.toFile(v) }
+    st.generic = true; st.genericThumb = out.thumb; st.genericNamed = out.named
+    st.suggestions = out.suggestions
+    val hinted = out.suggestions.count { it.category != "Functions" }
+    st.dumpReport = "Generic ELF analysis\nNamed functions: ${out.named}\nWith a name hint: $hinted\nSource: ${res.source}"
+    setStatus("Analysing done: ${out.named} named functions")
+    log("Generic analysis: ${out.named} named functions ($hinted with hints), from the ${res.source}")
+    ui {
+        sumText.text = summaryLine(); sugLimit = 25; renderSuggestions(); refreshHint(); refreshFilesInfo()
+        toast(if (out.named == 0) "No function names in this library (stripped). Use Patch by address or the pattern search."
+              else "Analysed: ${out.named} named functions, $hinted with hints")
     }
 }

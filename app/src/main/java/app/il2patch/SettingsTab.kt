@@ -81,7 +81,7 @@ internal fun MainActivity.settingsPage(): ScrollView {
 // ---------- LOG (tab removed — log still kept in memory) ----------
 internal fun MainActivity.clearCache() {
     bg {
-        st.dump?.close(); st.dump = null; st.suggestions = emptyList(); st.dumpReport = ""; st.metaFile?.delete(); st.metaFile = null; st.metaName = ""
+        st.dump?.close(); st.dump = null; st.generic = false; st.genericThumb = emptyMap(); st.suggestions = emptyList(); st.dumpReport = ""; st.metaFile?.delete(); st.metaFile = null; st.metaName = ""
         clearMetaCopies()
         File(cacheDir, "update").deleteRecursively()
         prefs.edit().remove("last_meta_path").remove("last_meta_name").apply()

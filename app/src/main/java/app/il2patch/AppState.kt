@@ -23,4 +23,10 @@ object AppState {
     var dump: Il2CppAnalyzer? = null
     var suggestions: List<Suggestion> = emptyList()
     var dumpReport: String = ""
+
+    // Generic ELF Analyse (any .so, names only): suggestions come from exported function names, no metadata.
+    var generic: Boolean = false
+    var genericThumb: Map<Long, Boolean> = emptyMap()
+    var genericNamed: Int = 0
+    val analysed: Boolean get() = dump != null || generic
 }

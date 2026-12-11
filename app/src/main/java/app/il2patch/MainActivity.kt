@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
     // (catGroup removed — Find chips are plain buttons now, selection lives in selectedCats)
     internal val cats = listOf(
         "Resources", "Ads", "Premium", "Unlocks", "Timers", "Tutorial", "Achievements", "God Mode", "Damage",
-        "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars"
+        "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars", "Functions"
     )
     internal lateinit var filterField: Field
     internal lateinit var sugList: LinearLayout
@@ -123,7 +123,8 @@ class MainActivity : AppCompatActivity() {
         "Money" to listOf("Resources", "Shop", "Daily", "Premium"),
         "Gameplay" to listOf("God Mode", "Damage", "Stats", "Weapons", "Movement", "Enemy", "Vehicle", "Map", "Bars"),
         "Annoyances" to listOf("Ads", "Tutorial", "Achievements"),
-        "System" to listOf("Save", "Settings")
+        "System" to listOf("Save", "Settings"),
+        "Native" to listOf("Functions")
     )
     internal val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
     internal val patchedKeys = HashSet<String>() // 11. patched-this-session markers
@@ -397,7 +398,7 @@ class MainActivity : AppCompatActivity() {
                 val name = queryName(uri)
                 if (isPackageName(name)) return@bg toast("That is an APK. Use Import from APK at the top.")
                 if (!name.lowercase().endsWith(".dat")) return@bg toast("Pick a .dat file (global-metadata.dat).")
-                st.dump?.close(); st.dump = null
+                st.dump?.close(); st.dump = null; st.generic = false; st.genericThumb = emptyMap()
                 val old = st.metaFile; val f = File(metaDir(), "meta_" + System.currentTimeMillis() + ".dat")
                 (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Loading metadata") } }
                 // FIX: picking an APK/XAPK/ZIP here used to fail the magic check, because an

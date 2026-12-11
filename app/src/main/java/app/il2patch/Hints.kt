@@ -67,7 +67,8 @@ object Hints {
         "Daily"        to CatInfo("📅", 0xFFC2185B.toInt(), "Daily / Quest / Reward — can claim"),
         "Settings"     to CatInfo("⚙️", 0xFF607D8B.toInt(), "Debug / Cheat / Config — bool only, can crash"),
         "Vehicle"      to CatInfo("🚗", 0xFF4E6E8E.toInt(), "Car / Pet / Mount / Building — max stat"),
-        "Bars"         to CatInfo("🟢", 0xFF009688.toInt(), "Energy / Stamina / Mana / Shield — always full")
+        "Bars"         to CatInfo("🟢", 0xFF009688.toInt(), "Energy / Stamina / Mana / Shield — always full"),
+        "Functions"    to CatInfo("🔧", 0xFF607D8B.toInt(), "Named native function with no hint — return type unknown")
     )
 
     fun emojiFor(cat: String): String = CATEGORIES[cat]?.emoji ?: "🔹"
