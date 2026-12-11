@@ -1,0 +1,107 @@
+package app.il2patch
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class DocParsersTest {
+    private val md = """
+        # Il2Patch — What's NEW
+
+        ## Latest
+
+        - NEW: Styled dialogs
+        - Patch list: tidy results
+        - plain line without tag
+
+        ## Earlier
+
+        - FIX: old thing
+    """.trimIndent()
+
+    @Test fun changelogSectionsAndTags() {
+        val s = ChangelogDoc.parse(md)
+        assertEquals(2, s.size)
+        assertEquals("Latest", s[0].title)
+        assertEquals(ChangelogDoc.Item("NEW", "Styled dialogs"), s[0].items[0])
+        assertEquals(ChangelogDoc.Item("Patch list", "tidy results"), s[0].items[1])
+        assertNull(s[0].items[2].tag)
+        assertEquals("Earlier", s[1].title)
+    }
+
+    @Test fun changelogStopsAtEarlier() {
+        val s = ChangelogDoc.parse(md, stopAtEarlier = true)
+        assertEquals(1, s.size); assertEquals(3, ChangelogDoc.itemCount(s))
+    }
+
+    @Test fun changelogBulletsWithoutHeaderAndLongTagIgnored() {
+        val s = ChangelogDoc.parse("• NEW: a\n• This sentence is far too long to be a tag: x")
+        assertEquals(1, s.size); assertNull(s[0].title)
+        assertEquals("NEW", s[0].items[0].tag)
+        assertNull(s[0].items[1].tag)
+    }
+
+    private val lic = """
+        OPEN-SOURCE LICENCES
+        Il2Patch itself is all rights reserved.
+
+        LIBRARIES (Apache License 2.0, full text below)
+
+        - Lib One
+          Copyright Someone
+          https://one.example/
+
+        - Lib Two
+          Copyright 2002
+          This product includes software.
+          https://two.example/x
+
+        FONTS (SIL Open Font License 1.1, full text below)
+
+        - Font A
+          Copyright 2020 A
+          (https://a.example/f)
+
+
+        =====================================================================
+        Apache License
+        Version 2.0
+
+        1. Definitions.
+
+        =====================================================================
+        SIL OPEN FONT LICENSE Version 1.1
+
+        PREAMBLE
+        text
+    """.trimIndent()
+
+    @Test fun licenceGroupsEntriesAndTexts() {
+        val d = LicenseDoc.parse(lic)
+        assertEquals("OPEN-SOURCE LICENCES", d.title)
+        assertTrue(d.intro.startsWith("Il2Patch itself"))
+        assertEquals(2, d.groups.size)
+        assertEquals(2, d.groups[0].entries.size)
+        val one = d.groups[0].entries[0]
+        assertEquals("Lib One", one.name); assertEquals("https://one.example/", one.url)
+        assertEquals(listOf("Copyright Someone"), one.notes)
+        assertEquals(listOf("Copyright 2002", "This product includes software."), d.groups[0].entries[1].notes)
+        val f = d.groups[1].entries[0]
+        assertEquals("https://a.example/f", f.url); assertEquals(listOf("Copyright 2020 A"), f.notes)
+        assertEquals(2, d.texts.size)
+        assertEquals("Apache License", d.texts[0].title); assertTrue(d.texts[0].body.contains("1. Definitions."))
+        assertTrue(d.texts[1].title.startsWith("SIL OPEN FONT"))
+    }
+
+    @Test fun progressLabel() {
+        assertEquals("1.0 / 4.0 MB  ·  25%", UpdateProgress.label(1048576, 4194304))
+        assertEquals("2.0 MB", UpdateProgress.label(2097152, -1))
+        assertEquals(0, UpdateProgress.percent(5, 0)); assertEquals(100, UpdateProgress.percent(9, 4))
+    }
+
+    @Test fun licenceUrlOnOwnLineWinsOverInlineUrl() {
+        val d = LicenseDoc.parse("T\nintro\n\nLIBRARIES (x)\n\n- Commons\n  Copyright A\n  Built at The Foundation (https://www.apache.org/).\n  https://commons.example/c\n")
+        val e = d.groups[0].entries[0]
+        assertEquals("https://commons.example/c", e.url)
+        assertEquals(2, e.notes.size)
+    }
+}

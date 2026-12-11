@@ -3,15 +3,6 @@ package app.il2patch
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
 import java.io.FileOutputStream
 import org.json.JSONObject
@@ -69,102 +60,6 @@ internal fun MainActivity.checkForUpdate(silent: Boolean) {
     }
 }
 
-// Release body is raw CHANGELOG.md: "# Il2Patch…", "## Latest", "- FIX:…".
-// The update dialog must show cleaned LATEST only — no "#", no "##", no "-",
-// no Earlier section, blank line between every item, never cut mid-item.
-internal fun MainActivity.cleanReleaseNotes(raw: String): String {
-    val out = mutableListOf<String>()
-    for (line in raw.lines()) {
-        val l = line.trim()
-        if (l.isEmpty()) continue
-        if (l.startsWith("## ") && l.contains("Earlier", ignoreCase = true)) break // Earlier cut here
-        if (l.startsWith("# ")) continue // dialog title already says what's new
-        out.add(when {
-            l.startsWith("## ") -> l.removePrefix("## ").uppercase()
-            l.startsWith("- ") -> "• " + l.removePrefix("- ")
-            l.startsWith("• ") -> l
-            else -> l
-        })
-    }
-    // No length cut: the notes area is a ScrollView, so all Latest items
-    // show. The old 1400-char cut silently dropped the last items.
-    return out.joinToString("\n\n").trim()
-}
-
-internal fun MainActivity.showUpdateDialog(tag: String, notes: String, apkUrl: String?) {
-    // Custom view, NOT setMessage + 3 dialog buttons: Material stacks those
-    // buttons vertically when the message is long, and Download fell off-screen.
-    // Now: scrollable notes on top, ONE horizontal button row pinned at the bottom.
-    val cleaned = cleanReleaseNotes(notes)
-    val msg = if (cleaned.isNotEmpty()) cleaned else "A newer build is on GitHub."
-    val body = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(24), dp(8), dp(24), dp(8))
-        addView(TextView(context).apply {
-            text = msg + "\n\nCurrent: v" + appVersion()
-            textSize = 15f; setTextColor(cOnSurface().toInt())
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-    }
-    val scroll = ScrollView(this).apply {
-        addView(body)
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(340))
-    }
-    // BUG WAS HERE (screenshot 01/12): the dialog root had no width, so the
-    // button row measured WRAP_CONTENT and the weighted Download button got
-    // ~0 width — its text wrapped one letter per line. Fix: root + row are
-    // MATCH_PARENT, ALL three buttons share the row by weight, and every
-    // button is single-line with minWidth 0 so none can be squeezed.
-    val downloadBtn = MaterialButton(this).apply {
-        text = "Download"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
-        cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
-        setPadding(dp(8), 0, dp(8), 0)
-        backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText())
-    }
-    val viewBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-        text = "View release"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
-        cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
-        setPadding(dp(8), 0, dp(8), 0)
-    }
-    // No materialButtonTextStyle attr exists — a plain MaterialButton with a
-    // transparent background is the text-button look.
-    val laterBtn = MaterialButton(this).apply {
-        text = "Later"; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
-        cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
-        setPadding(dp(8), 0, dp(8), 0)
-        backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-        strokeWidth = 0; setTextColor(cOnVariant().toInt())
-    }
-    val btnRow = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        setPadding(dp(16), dp(12), dp(16), dp(16))
-        addView(downloadBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        addView(viewBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        addView(laterBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.6f))
-    }
-    val root = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, dp(340)))
-        addView(btnRow)
-    }
-    val dialog = MaterialAlertDialogBuilder(this).setTitle("Update available — $tag").setView(root).create()
-    downloadBtn.setOnClickListener {
-        dialog.dismiss()
-        if (apkUrl == null) { openUrl("https://github.com/Moh00700/Il2Patch/releases/latest"); return@setOnClickListener }
-        if (!apkUrl.startsWith("https://github.com/Moh00700/Il2Patch/releases/download/")) { openUrl(apkUrl); return@setOnClickListener }
-        downloadUpdate(tag, apkUrl)
-    }
-    // Later = snooze until tomorrow (same-day silent checks skip it, manual still works).
-    laterBtn.setOnClickListener {
-        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-        prefs.edit().putString("dismissed_update_tag", tag).putString("dismissed_update_day", today).apply()
-        dialog.dismiss()
-    }
-    viewBtn.setOnClickListener { dialog.dismiss(); openUrl("https://github.com/Moh00700/Il2Patch/releases/tag/$tag") }
-    dialog.show()
-}
-
 // SHA-256 of every signing certificate of an installed app / an APK file.
 internal fun MainActivity.signerHashes(info: android.content.pm.PackageInfo?): Set<String> {
     if (info == null) return emptySet()
@@ -175,36 +70,62 @@ internal fun MainActivity.signerHashes(info: android.content.pm.PackageInfo?): S
 // Downloads the release APK ourselves and installs it only if it is Il2Patch signed with the SAME key
 // as the installed app, so a tampered release can never be offered for install.
 internal fun MainActivity.downloadUpdate(tag: String, apkUrl: String) {
+    val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+    var dl: DownloadUi? = null
+    ui { dl = showDownloadDialog(tag) { cancelled.set(true) } }
+    fun closeDialog() { ui { dl?.dialog?.dismiss() } }
     bg {
         val dir = File(cacheDir, "update").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val out = File(dir, "Il2Patch-" + tag.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".apk")
         setStatus("Downloading $tag...")
-        val conn = java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection
-        conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.setRequestProperty("User-Agent", "Il2Patch")
-        if (conn.responseCode != 200) { val c = conn.responseCode; conn.disconnect(); return@bg toast("Download failed (GitHub $c)") }
-        conn.inputStream.use { i -> FileOutputStream(out).use { o -> copyStream(i, o, "Downloading update") } }
-        conn.disconnect()
+        try {
+            val conn = java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.setRequestProperty("User-Agent", "Il2Patch")
+            if (conn.responseCode != 200) { val c = conn.responseCode; conn.disconnect(); closeDialog(); return@bg toast("Download failed (GitHub $c)") }
+            val total = conn.contentLengthLong
+            ui { dl?.let { d -> if (total > 0) { d.bar.isIndeterminate = false; d.bar.progress = 0 }; d.label.text = UpdateProgress.label(0, total) } }
+            var done = 0L; var lastUi = 0L
+            conn.inputStream.use { i -> FileOutputStream(out).use { o ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    if (cancelled.get()) break
+                    val n = i.read(buf); if (n < 0) break
+                    o.write(buf, 0, n); done += n
+                    val now = System.currentTimeMillis()
+                    if (now - lastUi >= 120) {
+                        lastUi = now; val d0 = done
+                        ui { dl?.let { d ->
+                            if (total > 0) d.bar.setProgressCompat((d0 * 1000 / total).toInt(), true)
+                            d.label.text = UpdateProgress.label(d0, total)
+                        } }
+                    }
+                }
+            } }
+            conn.disconnect()
+            if (cancelled.get()) { out.delete(); closeDialog(); setStatus("Download cancelled."); return@bg toast("Download cancelled") }
+            if (total > 0 && done != total) { out.delete(); closeDialog(); return@bg toast("Download incomplete — try again.") }
+            ui { dl?.let { d -> d.label.text = "Checking the file…"; if (total > 0) d.bar.progress = 1000 } }
+        } catch (e: Exception) {
+            out.delete(); closeDialog(); return@bg toast("Download failed: ${e.message ?: e.javaClass.simpleName}")
+        }
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val archive = packageManager.getPackageArchiveInfo(out.absolutePath, flags)
-        if (archive == null || archive.packageName != packageName) { out.delete(); return@bg toast("That file is not an Il2Patch update, so it was deleted.") }
+        if (archive == null || archive.packageName != packageName) { out.delete(); closeDialog(); return@bg toast("That file is not an Il2Patch update, so it was deleted.") }
         val mine = signerHashes(packageManager.getPackageInfo(packageName, flags))
         val theirs = signerHashes(archive)
         if (mine.isNotEmpty() && theirs.isNotEmpty() && mine != theirs) {
-            out.delete(); return@bg toast("Update rejected: it is signed with a different key than the installed app.")
+            out.delete(); closeDialog(); return@bg toast("Update rejected: it is signed with a different key than the installed app.")
         }
         val verified = mine.isNotEmpty() && theirs.isNotEmpty()
         setStatus("Update $tag downloaded.")
+        closeDialog()
         ui {
-            MaterialAlertDialogBuilder(this).setTitle("Update $tag ready")
-                .setMessage(if (verified) "Downloaded and verified: it is signed with the same key as this app."
-                            else "Downloaded, but this Android version cannot check the signing key. Install only if you trust the source.")
-                .setNegativeButton("Later", null)
-                .setPositiveButton("Install") { _, _ ->
-                    try {
-                        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", out)
-                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                    } catch (e: Exception) { toast("Could not start the installer: ${e.message}") }
-                }.show()
+            showUpdateReadyDialog(tag, verified) {
+                try {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", out)
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                } catch (e: Exception) { toast("Could not start the installer: ${e.message}") }
+            }
         }
     }
 }
@@ -242,27 +163,7 @@ internal fun MainActivity.showChangelog(force: Boolean) {
                     c.disconnect()
                 } catch (e: Exception) { /* try next branch */ }
             }
-            // "# Il2Patch — What's new" is skipped: the dialog already has that title.
-            // "## Latest" / "## Earlier" become headers. EVERY item gets a blank
-            // line after it — that is what was missing in the crammed dialog.
-            val cleaned = raw.lines()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .filter { !it.startsWith("# ") }
-                .joinToString("\n\n") { line ->
-                    when {
-                        line.startsWith("## ") -> line.removePrefix("## ").uppercase()
-                        line.startsWith("- ") -> "• " + line.removePrefix("- ")
-                        else -> line
-                    }
-                }.trim()
-            ui { showChangelogDialog(v, if (cleaned.isNotEmpty()) cleaned else changelogText()) }
+            ui { showChangelogDialog(v, if (raw.isNotBlank()) raw else changelogText()) }
         } catch (e: Exception) { ui { showChangelogDialog(v, changelogText()) } }
     }
-}
-
-internal fun MainActivity.showChangelogDialog(v: String, text: String) {
-    MaterialAlertDialogBuilder(this).setTitle("What's new in v$v")
-        .setMessage(text)
-        .setPositiveButton("Got it", null).show()
 }

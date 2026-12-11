@@ -202,6 +202,7 @@ internal fun MainActivity.patchPage(): ScrollView {
         "One patch per line. # = comment (ignored).")
     // The list box scrolls on its own (fixed ~10 lines tall) so you don't have to scroll the whole page.
     batchField.edit.apply {
+        textSize = 12.5f
         maxLines = 10; isVerticalScrollBarEnabled = true; scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
         setOnTouchListener { v, ev ->
             if (v.canScrollVertically(1) || v.canScrollVertically(-1)) v.parent.requestDisallowInterceptTouchEvent(true)
@@ -222,7 +223,7 @@ internal fun MainActivity.patchPage(): ScrollView {
         card(
             title("🔵  Patch list"),
             subtitle("Patch many functions at once. Perfect for applying everything you picked in Find."),
-            hint("Format — one per line, numbers in HEX:\n1A2B3C: mov w0, #1; ret\n1A2B50: 1F 20 03 D5\n1A2B60: 00 00 80 52 => 20 00 80 52\n1A2B70: return long 10000\nfind FD 7B ?? A9 +4: nop\n# comment").apply { typeface = fontMono() },
+            patchFormatGuide(),
             batchField.asView(),
             hint("Check first: it tests every line and changes nothing. If it says 0 errors, tap Apply list. Nothing is applied if any line fails.").top(4),
             row(btn("Check", 1) { runBatch(true) }, btn("Apply list", 0) { runBatch(false) }).top(8),
@@ -434,4 +435,35 @@ internal fun MainActivity.undo(all: Boolean) {
         ui { refreshHistory() }
         log("Undid $total change(s)"); setStatus("${p.journal.size} change(s) this session")
     }
+}
+
+// Format reference above the Patch list editor: one row per line type, tap a row to add it to the list.
+internal fun MainActivity.patchFormatGuide(): View {
+    val rows = listOf(
+        "1A2B3C: mov w0, #1; ret" to "Write assembly",
+        "1A2B50: 1F 20 03 D5" to "Write raw bytes",
+        "1A2B60: 00 00 80 52 => 20 00 80 52" to "Only if the old bytes match",
+        "1A2B70: return long 10000" to "Make a function return a value",
+        "find FD 7B ?? A9 +4: nop" to "Find a pattern, patch at +4",
+        "# comment" to "Ignored")
+    val box = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(14)
+    }
+    box.addView(tv("FORMAT  ·  one per line, numbers in HEX", MR.style.TextAppearance_Material3_LabelLarge).apply {
+        typeface = fontTitle(); textSize = 11.5f; letterSpacing = 0.08f; setTextColor(cPrimary())
+    })
+    for ((ex, what) in rows) {
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(0, dp(7), 0, dp(3))
+            addView(tv(ex, MR.style.TextAppearance_Material3_BodySmall).apply { typeface = fontMono(); textSize = 12f; setTextColor(cOnSurface()) })
+            addView(hint(what).apply { textSize = 11.5f })
+            setOnClickListener {
+                val t = batchField.text
+                batchField.text = (if (t.isEmpty() || t.endsWith("\n")) t else t + "\n") + ex
+                batchField.edit.setSelection(batchField.text.length)
+            }
+        })
+    }
+    box.addView(hint("Tap an example to add it to the list.").apply { textSize = 11.5f; setPadding(0, dp(6), 0, 0) })
+    return box
 }

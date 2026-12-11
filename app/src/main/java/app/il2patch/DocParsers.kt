@@ -1,0 +1,107 @@
+package app.il2patch
+
+// Pure parsers (no Android) behind the What's new, Update available and Open-source licences dialogs.
+// They turn the plain text (CHANGELOG.md / Release notes / third_party_licenses.txt) into small lists
+// that the dialogs draw as styled cards. Unit-tested in DocParsersTest.
+
+object ChangelogDoc {
+    data class Item(val tag: String?, val text: String)
+    data class Section(val title: String?, val items: List<Item>)
+
+    private val tagRe = Regex("^([A-Za-z][A-Za-z0-9 ]{0,15}):\\s+(.+)$")
+
+    /** Markdown / bullet text -> sections of items. "# " title lines are skipped; with stopAtEarlier the
+     *  "## Earlier" section and everything after it is dropped (the update dialog shows only the latest). */
+    fun parse(raw: String, stopAtEarlier: Boolean = false): List<Section> {
+        val out = ArrayList<Section>()
+        var title: String? = null
+        var items = ArrayList<Item>()
+        fun flush() { if (items.isNotEmpty()) out.add(Section(title, items)); items = ArrayList() }
+        for (line in raw.lines()) {
+            val l = line.trim()
+            if (l.isEmpty()) continue
+            if (l.startsWith("## ")) {
+                if (stopAtEarlier && l.contains("Earlier", ignoreCase = true)) break
+                flush(); title = l.removePrefix("## ").trim(); continue
+            }
+            if (l.startsWith("# ")) continue
+            val body = when {
+                l.startsWith("- ") -> l.substring(2).trim()
+                l.startsWith("• ") -> l.substring(2).trim()
+                l.startsWith("* ") -> l.substring(2).trim()
+                else -> l
+            }
+            if (body.isEmpty()) continue
+            val m = tagRe.find(body)
+            items.add(if (m != null) Item(m.groupValues[1].trim(), m.groupValues[2].trim()) else Item(null, body))
+        }
+        flush()
+        return out
+    }
+
+    fun itemCount(sections: List<Section>): Int = sections.sumOf { it.items.size }
+}
+
+object LicenseDoc {
+    data class Entry(val name: String, val notes: List<String>, val url: String?)
+    data class Group(val title: String, val entries: List<Entry>)
+    data class Text(val title: String, val body: String)
+    data class Doc(val title: String, val intro: String, val groups: List<Group>, val texts: List<Text>)
+
+    private val urlRe = Regex("https?://[^\\s)]+")
+    private val headRe = Regex("^[A-Z][A-Z ]+( \\(.*\\))?$")
+
+    fun parse(raw: String): Doc {
+        val lines = raw.lines()
+        val sep = lines.indexOfFirst { it.trim().startsWith("=====") }
+        val head = if (sep >= 0) lines.subList(0, sep) else lines
+        val tail = if (sep >= 0) lines.subList(sep, lines.size) else emptyList()
+
+        var title = ""
+        val intro = ArrayList<String>()
+        val groups = ArrayList<Group>()
+        var gTitle: String? = null
+        var entries = ArrayList<Entry>()
+        var eName: String? = null
+        var eLines = ArrayList<String>()
+        fun endEntry() {
+            val n = eName ?: return
+            fun bare(x: String) = x.trim().removePrefix("(").removeSuffix(")")
+            val urlLines = eLines.map { bare(it) }.filter { urlRe.matchEntire(it) != null }
+            val url = urlLines.lastOrNull() ?: urlRe.find(eLines.joinToString("\n"))?.value
+            val notes = eLines.map { it.trim() }.filter { it.isNotEmpty() && urlRe.matchEntire(bare(it)) == null }
+            entries.add(Entry(n, notes, url)); eName = null; eLines = ArrayList()
+        }
+        fun endGroup() { endEntry(); val t = gTitle; if (t != null) groups.add(Group(t, entries)); entries = ArrayList(); gTitle = null }
+        for (line in head) {
+            val l = line.trimEnd()
+            val t = l.trim()
+            if (title.isEmpty() && t.isNotEmpty()) { title = t; continue }
+            if (t.isNotEmpty() && headRe.matches(t) && !l.startsWith(" ")) { endGroup(); gTitle = t; continue }
+            if (gTitle == null) { if (t.isNotEmpty()) intro.add(t); continue }
+            if (l.startsWith("- ")) { endEntry(); eName = l.substring(2).trim(); continue }
+            if (eName != null && t.isNotEmpty()) eLines.add(l)
+        }
+        endGroup()
+
+        val texts = ArrayList<Text>()
+        var cur = ArrayList<String>()
+        fun endText() {
+            val body = cur.dropWhile { it.isBlank() }
+            if (body.isNotEmpty()) texts.add(Text(body.first().trim(), body.drop(1).joinToString("\n").trim()))
+            cur = ArrayList()
+        }
+        for (line in tail) { if (line.trim().startsWith("=====")) endText() else cur.add(line) }
+        endText()
+        return Doc(title, intro.joinToString(" "), groups, texts)
+    }
+}
+
+object UpdateProgress {
+    /** "3.2 / 12.0 MB  ·  27%" (total <= 0 = unknown size: only the MB downloaded). */
+    fun label(done: Long, total: Long): String {
+        fun mb(b: Long) = String.format(java.util.Locale.US, "%.1f", b / 1048576.0)
+        return if (total > 0) mb(done) + " / " + mb(total) + " MB  ·  " + percent(done, total) + "%" else mb(done) + " MB"
+    }
+    fun percent(done: Long, total: Long): Int = if (total <= 0) 0 else ((done * 100) / total).toInt().coerceIn(0, 100)
+}

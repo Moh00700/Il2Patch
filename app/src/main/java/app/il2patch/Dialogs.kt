@@ -1,0 +1,232 @@
+package app.il2patch
+
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.R as MR
+
+// Styled dialogs: What's new, Update available (+ download progress), Open-source licences.
+// Same look as the technical details card: small caps labels, coloured dots, mono for data.
+
+/** ScrollView that is only as tall as its content, up to maxPx. */
+internal class CappedScroll(context: android.content.Context, private val maxPx: Int) : ScrollView(context) {
+    override fun onMeasure(w: Int, h: Int) {
+        super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(maxPx, View.MeasureSpec.AT_MOST))
+    }
+}
+
+internal fun MainActivity.dialogButton(text: String, kind: Int): MaterialButton {
+    val b = if (kind == 2) MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) else MaterialButton(this)
+    b.apply {
+        this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
+        cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
+        setPadding(dp(8), 0, dp(8), 0)
+        when (kind) {
+            0 -> { backgroundTintList = ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) }
+            3 -> { backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT); strokeWidth = 0; setTextColor(cOnVariant()) }
+        }
+    }
+    return b
+}
+
+/** Scrollable content on top, ONE horizontal button row pinned under it (buttons share the width by weight). */
+internal fun MainActivity.dialogShell(content: View, vararg buttons: Pair<MaterialButton, Float>): LinearLayout {
+    val maxH = minOf(dp(440), resources.displayMetrics.heightPixels * 55 / 100)
+    val scroll = CappedScroll(this, maxH).apply { addView(content); isVerticalScrollBarEnabled = true }
+    val row = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(10), dp(16), dp(16))
+        buttons.forEachIndexed { i, (b, w) ->
+            addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, w).apply { if (i < buttons.size - 1) marginEnd = dp(6) })
+        }
+    }
+    return LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+}
+
+private fun withAlpha(color: Int, a: Int) = (color and 0x00FFFFFF) or (a shl 24)
+
+/** Small rounded tag: NEW / FIX / Find ... */
+internal fun MainActivity.chip(text: String, color: Int): TextView =
+    TextView(this).apply {
+        this.text = text.uppercase(); typeface = fontTitle(); textSize = 10.5f; letterSpacing = 0.06f
+        setTextColor(color); setPadding(dp(8), dp(2), dp(8), dp(2)); maxLines = 1
+        background = pillDrawable(withAlpha(color, 0x2E), 8)
+    }
+
+private fun MainActivity.tagColor(tag: String): Int = when (tag.uppercase()) {
+    "NEW" -> cSuccess()
+    "FIX" -> cWarning()
+    else -> cPrimary()
+}
+
+private fun MainActivity.bodyText(t: String, size: Float = 13.5f, color: Int = cOnSurface()): TextView =
+    TextView(this).apply { text = t; typeface = fontBody(); textSize = size; setTextColor(color); setLineSpacing(0f, 1.15f) }
+
+/** The changelog / release notes drawn as sections with one row per item. */
+internal fun MainActivity.changelogView(sections: List<ChangelogDoc.Section>, header: View?): LinearLayout {
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)) }
+    header?.let { col.addView(it) }
+    for (s in sections) {
+        s.title?.let { col.addView(label(it).apply { setPadding(0, dp(14), 0, dp(4)) }) }
+        for (item in s.items) {
+            col.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(0, dp(7), 0, dp(7))
+                item.tag?.let { tg -> addView(chip(tg, tagColor(tg)), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(4) }) }
+                addView(bodyText(item.text))
+            })
+        }
+    }
+    return col
+}
+
+private fun MainActivity.versionHeader(line: String, sub: String): View = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
+    background = outlineDrawable(14)
+    addView(TextView(context).apply { text = line; typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 14f; setTextColor(cPrimary()) })
+    addView(hint(sub).apply { setPadding(0, dp(2), 0, 0) })
+}
+
+// ---------- What's new ----------
+internal fun MainActivity.showChangelogDialog(v: String, text: String) {
+    var sections = ChangelogDoc.parse(text)
+    if (ChangelogDoc.itemCount(sections) == 0) sections = ChangelogDoc.parse(changelogText())
+    val content = changelogView(sections, versionHeader("v$v", "You are on this version."))
+    val ok = dialogButton("Got it", 0)
+    val dialog = MaterialAlertDialogBuilder(this).setTitle("What's new").setView(dialogShell(content, ok to 1f)).create()
+    ok.setOnClickListener { dialog.dismiss() }
+    dialog.show()
+}
+
+// ---------- Update available ----------
+internal fun MainActivity.showUpdateDialog(tag: String, notes: String, apkUrl: String?) {
+    val sections = ChangelogDoc.parse(notes, stopAtEarlier = true)
+    val header = versionHeader("v" + appVersion() + "  →  " + tag, "A newer build is on GitHub.")
+    val content = if (ChangelogDoc.itemCount(sections) > 0) changelogView(sections, header)
+    else LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)); addView(header) }
+    val download = dialogButton("Download", 0)
+    val view = dialogButton("View release", 2)
+    val later = dialogButton("Later", 3)
+    val dialog = MaterialAlertDialogBuilder(this).setTitle("Update available")
+        .setView(dialogShell(content, download to 1f, view to 1f, later to 0.6f)).create()
+    download.setOnClickListener {
+        dialog.dismiss()
+        if (apkUrl == null) { openUrl("https://github.com/Moh00700/Il2Patch/releases/latest"); return@setOnClickListener }
+        if (!apkUrl.startsWith("https://github.com/Moh00700/Il2Patch/releases/download/")) { openUrl(apkUrl); return@setOnClickListener }
+        downloadUpdate(tag, apkUrl)
+    }
+    // Later = snooze until tomorrow (same-day silent checks skip it, manual still works).
+    later.setOnClickListener {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        prefs.edit().putString("dismissed_update_tag", tag).putString("dismissed_update_day", today).apply()
+        dialog.dismiss()
+    }
+    view.setOnClickListener { dialog.dismiss(); openUrl("https://github.com/Moh00700/Il2Patch/releases/tag/$tag") }
+    dialog.show()
+}
+
+// ---------- Download progress ----------
+internal class DownloadUi(val dialog: AlertDialog, val bar: LinearProgressIndicator, val label: TextView, val cancel: MaterialButton)
+
+internal fun MainActivity.showDownloadDialog(tag: String, onCancel: () -> Unit): DownloadUi {
+    val bar = LinearProgressIndicator(this).apply {
+        isIndeterminate = true; max = 1000
+        setIndicatorColor(primaryFill()); trackColor = cBorder(); trackThickness = dp(8); trackCornerRadius = dp(4)
+    }
+    val label = TextView(this).apply { text = "Connecting…"; typeface = fontMono(); textSize = 12.5f; setTextColor(cOnVariant()) }
+    val col = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(6))
+        addView(versionHeader(tag, "Downloading the update APK from GitHub. It is checked before you can install it."))
+        addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+        addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+    }
+    val cancel = dialogButton("Cancel", 2)
+    val dialog = MaterialAlertDialogBuilder(this).setTitle("Downloading update")
+        .setView(dialogShell(col, cancel to 1f)).setCancelable(false).create()
+    cancel.setOnClickListener { cancel.isEnabled = false; cancel.text = "Cancelling…"; onCancel() }
+    dialog.show()
+    return DownloadUi(dialog, bar, label, cancel)
+}
+
+internal fun MainActivity.showUpdateReadyDialog(tag: String, verified: Boolean, onInstall: () -> Unit) {
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(6)) }
+    col.addView(TextView(this).apply {
+        text = if (verified) "✓  Verified" else "!  Not verified"
+        typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 13.5f
+        setTextColor(if (verified) cSuccess() else cWarning())
+    })
+    col.addView(bodyText(
+        if (verified) "Downloaded. It is signed with the same key as this app."
+        else "Downloaded, but this Android version cannot check the signing key. Install only if you trust the source.",
+        13f, cOnSurface()).apply { setPadding(0, dp(6), 0, dp(4)) })
+    val install = dialogButton("Install", 0); val later = dialogButton("Later", 2)
+    val dialog = MaterialAlertDialogBuilder(this).setTitle("Update $tag ready")
+        .setView(dialogShell(col, install to 1f, later to 1f)).create()
+    install.setOnClickListener { dialog.dismiss(); onInstall() }
+    later.setOnClickListener { dialog.dismiss() }
+    dialog.show()
+}
+
+// ---------- Open-source licences ----------
+internal fun MainActivity.showLicenses() {
+    val raw = try { resources.openRawResource(R.raw.third_party_licenses).bufferedReader().use { it.readText() } } catch (e: Exception) { null }
+    if (raw == null) { toast("Could not load the licence text."); return }
+    val doc = LicenseDoc.parse(raw)
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)) }
+    if (doc.intro.isNotEmpty()) col.addView(hint(doc.intro).apply { setPadding(0, 0, 0, dp(4)) })
+    for (g in doc.groups) {
+        col.addView(label(g.title.substringBefore(" (")).apply { setPadding(0, dp(14), 0, dp(4)) })
+        g.title.substringAfter(" (", "").removeSuffix(")").takeIf { it.isNotEmpty() }?.let { col.addView(hint(it).apply { setPadding(dp(4), 0, 0, dp(6)) }) }
+        for (e in g.entries) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(14)
+                addView(TextView(context).apply { text = e.name; typeface = fontBodyMedium(); textSize = 14f; setTextColor(cOnSurface()) })
+                for (n in e.notes) addView(hint(n).apply { setPadding(0, dp(2), 0, 0) })
+                e.url?.let { u ->
+                    addView(TextView(context).apply {
+                        text = u; typeface = fontMono(); textSize = 11f; setTextColor(cPrimary()); setPadding(0, dp(6), 0, 0)
+                        setOnClickListener { openUrl(u) }
+                    })
+                }
+            }
+            col.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        }
+    }
+    if (doc.texts.isNotEmpty()) {
+        col.addView(label("Full licence texts").apply { setPadding(0, dp(14), 0, dp(4)) })
+        for (t in doc.texts) {
+            val body = TextView(this).apply {
+                text = t.body; typeface = fontMono(); textSize = 10.5f; setTextColor(cOnVariant()); setTextIsSelectable(true)
+                setPadding(dp(14), dp(4), dp(14), dp(12)); visibility = View.GONE
+            }
+            val head = TextView(this).apply {
+                text = "▸  " + t.title; typeface = fontBodyMedium(); textSize = 13f; setTextColor(cPrimary())
+                setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(14)
+            }
+            head.setOnClickListener {
+                val open = body.visibility != View.VISIBLE
+                body.visibility = if (open) View.VISIBLE else View.GONE
+                head.text = (if (open) "▾  " else "▸  ") + t.title
+            }
+            col.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
+            col.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    }
+    val close = dialogButton("Close", 0)
+    val dialog = MaterialAlertDialogBuilder(this).setTitle("Open-source licences").setView(dialogShell(col, close to 1f)).create()
+    close.setOnClickListener { dialog.dismiss() }
+    dialog.show()
+}

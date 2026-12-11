@@ -6,10 +6,8 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
 
 // Settings tab and the licences screen.
@@ -78,17 +76,6 @@ internal fun MainActivity.settingsPage(): ScrollView {
             btn("Open-source licences", 2) { showLicenses() }.top(8),
             hint("Checks GitHub Releases for a newer build.").top(4).also { updateStatusText = it })
     )
-}
-
-internal fun MainActivity.showLicenses() {
-    val text = try { resources.openRawResource(R.raw.third_party_licenses).bufferedReader().use { it.readText() } }
-    catch (e: Exception) { "Could not load the licence text." }
-    val body = TextView(this).apply {
-        this.text = text; textSize = 11.5f; typeface = fontMono(); setTextColor(cOnSurface()); setTextIsSelectable(true)
-        setPadding(dp(20), dp(12), dp(20), dp(12))
-    }
-    MaterialAlertDialogBuilder(this).setTitle("Open-source licences")
-        .setView(ScrollView(this).apply { addView(body) }).setPositiveButton("Close", null).show()
 }
 
 // ---------- LOG (tab removed — log still kept in memory) ----------
