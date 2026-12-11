@@ -9,3 +9,7 @@
 - Analyse: 32-bit ARM libraries take the Thumb or ARM mode from the symbol table.
   
 - Analyse: C++ runtime helper functions are hidden from the list.
+
+- What's new / Update available: each change has a dot instead of a tag chip.
+  
+- What's new / Update available: new "Full changelog on GitHub" button at the bottom.
