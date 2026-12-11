@@ -57,16 +57,6 @@ internal fun MainActivity.dialogShell(content: View, vararg buttons: Pair<Materi
     }
 }
 
-private fun withAlpha(color: Int, a: Int) = (color and 0x00FFFFFF) or (a shl 24)
-
-/** Small rounded tag: NEW / FIX / Find ... */
-internal fun MainActivity.chip(text: String, color: Int): TextView =
-    TextView(this).apply {
-        this.text = text.uppercase(); typeface = fontTitle(); textSize = 10.5f; letterSpacing = 0.06f
-        setTextColor(color); setPadding(dp(8), dp(2), dp(8), dp(2)); maxLines = 1
-        background = pillDrawable(withAlpha(color, 0x2E), 8)
-    }
-
 private fun MainActivity.tagColor(tag: String): Int = when (tag.uppercase()) {
     "NEW" -> cSuccess()
     "FIX" -> cWarning()
@@ -76,20 +66,32 @@ private fun MainActivity.tagColor(tag: String): Int = when (tag.uppercase()) {
 private fun MainActivity.bodyText(t: String, size: Float = 13.5f, color: Int = cOnSurface()): TextView =
     TextView(this).apply { text = t; typeface = fontBody(); textSize = size; setTextColor(color); setLineSpacing(0f, 1.15f) }
 
-/** The changelog / release notes drawn as sections with one row per item. */
-internal fun MainActivity.changelogView(sections: List<ChangelogDoc.Section>, header: View?): LinearLayout {
+/** Tappable "Full changelog" row at the bottom of a changelog dialog. */
+private fun MainActivity.changelogLink(url: String): View = TextView(this).apply {
+    text = "Full changelog on GitHub  ↗"; typeface = fontBodyMedium(); textSize = 13.5f; setTextColor(cPrimary())
+    gravity = Gravity.CENTER; setPadding(dp(14), dp(12), dp(14), dp(12)); background = outlineDrawable(14)
+    isClickable = true; isFocusable = true
+    setOnClickListener { openUrl(url) }
+}
+
+/** The changelog / release notes: one row per item with a small coloured dot (green NEW, orange FIX, purple otherwise). */
+internal fun MainActivity.changelogView(sections: List<ChangelogDoc.Section>, header: View?, fullUrl: String): LinearLayout {
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)) }
     header?.let { col.addView(it) }
     for (s in sections) {
         s.title?.let { col.addView(label(it).apply { setPadding(0, dp(14), 0, dp(4)) }) }
         for (item in s.items) {
+            val dot = TextView(this).apply {
+                text = "●"; textSize = 9f; setTextColor(item.tag?.let { tagColor(it) } ?: cPrimary()); setPadding(0, dp(5), 0, 0)
+            }
             col.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(0, dp(7), 0, dp(7))
-                item.tag?.let { tg -> addView(chip(tg, tagColor(tg)), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(4) }) }
-                addView(bodyText(item.text))
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6))
+                addView(dot, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) })
+                addView(bodyText(item.text.replaceFirstChar { c -> c.uppercase() }), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             })
         }
     }
+    col.addView(changelogLink(fullUrl), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
     return col
 }
 
@@ -104,7 +106,7 @@ private fun MainActivity.versionHeader(line: String, sub: String): View = Linear
 internal fun MainActivity.showChangelogDialog(v: String, text: String) {
     var sections = ChangelogDoc.parse(text)
     if (ChangelogDoc.itemCount(sections) == 0) sections = ChangelogDoc.parse(changelogText())
-    val content = changelogView(sections, versionHeader("v$v", "You are on this version."))
+    val content = changelogView(sections, versionHeader("v$v", "You are on this version."), "https://github.com/Moh00700/Il2Patch/blob/main/CHANGELOG.md")
     val ok = dialogButton("Got it", 0)
     val dialog = MaterialAlertDialogBuilder(this).setTitle("What's new").setView(dialogShell(content, ok to 1f)).create()
     ok.setOnClickListener { dialog.dismiss() }
@@ -115,8 +117,7 @@ internal fun MainActivity.showChangelogDialog(v: String, text: String) {
 internal fun MainActivity.showUpdateDialog(tag: String, notes: String, apkUrl: String?) {
     val sections = ChangelogDoc.parse(notes, stopAtEarlier = true)
     val header = versionHeader("v" + appVersion() + "  →  " + tag, "A newer build is on GitHub.")
-    val content = if (ChangelogDoc.itemCount(sections) > 0) changelogView(sections, header)
-    else LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)); addView(header) }
+    val content = changelogView(sections, header, "https://github.com/Moh00700/Il2Patch/releases/tag/$tag")
     val download = dialogButton("Download", 0)
     val view = dialogButton("View release", 2)
     val later = dialogButton("Later", 3)
