@@ -131,4 +131,27 @@ class DocParsersTest {
         assertEquals(1, ChangelogDoc.itemCount(s))
         assertTrue(s.flatMap { it.items }.none { it.text.contains("github.com") })
     }
+
+    @Test fun suggestionNames() {
+        val a = SugText.name("<>c", "<GetNextStarChance>b__139_0")
+        assertEquals("GetNextStarChance", a.title); assertEquals("lambda", a.badge); assertEquals("closure", a.owner)
+        val b = SugText.name("QuestBoard", "get_HasClaimable")
+        assertEquals("get_HasClaimable", b.title); assertNull(b.badge); assertEquals("QuestBoard", b.owner)
+        assertEquals("closure", SugText.name("<>c__DisplayClass12_0", "<Run>b__0").owner)
+        assertEquals("coroutine", SugText.name("X", "<Foo>d__3").badge)
+        assertEquals("Spawn", SugText.name("<Spawn>d__5", "MoveNext").owner)
+        assertEquals("", SugText.name("", "x").owner)
+    }
+
+    @Test fun effectLine() {
+        assertEquals(Pair("Returns 999999", "float"), SugText.effect("float", "999999"))
+        assertEquals(Pair("Returns true", null), SugText.effect("bool", "true"))
+    }
+
+    @Test fun foldRuns() {
+        val keys = listOf("a", "b", "b", "b", "b", "b", "b", "b", "c", "c")
+        val r = SugFold.runs(keys, 6)
+        assertEquals(1, r.size); assertEquals(1, r[0].start); assertEquals(7, r[0].count); assertEquals("b", r[0].key)
+        assertTrue(SugFold.runs(listOf("a", "a", "b"), 6).isEmpty())
+    }
 }

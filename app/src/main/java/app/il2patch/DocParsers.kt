@@ -134,3 +134,46 @@ internal fun splitCount(item: String): Pair<String, String?> {
     val m = Regex("^(.*?)\\s*(?:•\\s*|\\()(\\d+)\\)?$").find(item.trim()) ?: return Pair(item, null)
     return Pair(m.groupValues[1].ifBlank { item }, m.groupValues[2])
 }
+
+/** Text for the Find suggestion cards: readable names for compiler-generated members, and the effect line. */
+object SugText {
+    class Name(val title: String, val owner: String, val badge: String?)
+
+    /** "<GetNextStarChance>b__139_0" in "<>c" -> title "GetNextStarChance", badge "lambda", owner "closure". */
+    fun name(cls: String, method: String): Name {
+        val m = Regex("^<([^>]+)>([a-z])__.*").find(method)
+        val title: String; val badge: String?
+        if (m != null) {
+            title = m.groupValues[1]
+            badge = when (m.groupValues[2]) { "b", "c" -> "lambda"; "d" -> "coroutine"; "g" -> "local function"; else -> "generated" }
+        } else { title = method; badge = null }
+        val owner = when {
+            cls.isBlank() -> ""
+            cls.startsWith("<>c") -> "closure"
+            cls.startsWith("<") -> Regex("^<([^>]*)>").find(cls)?.groupValues?.get(1)?.ifEmpty { "generated" } ?: cls
+            else -> cls
+        }
+        return Name(title, owner, badge)
+    }
+
+    /** ("Returns 999999", "float") or ("Returns true", null) for bool. */
+    fun effect(kind: String, value: String): Pair<String, String?> =
+        if (kind == "bool") Pair("Returns $value", null) else Pair("Returns $value", kind)
+}
+
+/** Folds long runs of near-identical suggestion cards: show the first [keep], hide the rest behind one row. */
+object SugFold {
+    class Run(val key: String, val start: Int, val count: Int)
+
+    fun runs(keys: List<String>, minRun: Int = 6): List<Run> {
+        val out = ArrayList<Run>()
+        var i = 0
+        while (i < keys.size) {
+            var j = i
+            while (j < keys.size && keys[j] == keys[i]) j++
+            if (j - i >= minRun) out.add(Run(keys[i], i, j - i))
+            i = j
+        }
+        return out
+    }
+}

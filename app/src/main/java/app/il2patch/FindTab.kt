@@ -1,5 +1,6 @@
 package app.il2patch
 
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.text.Editable
@@ -328,66 +329,113 @@ internal fun MainActivity.effectText(s: Suggestion): String = when (s.kind) {
 
 internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favKeys()): View {
     val col = catColor(s.category)
+    val key = sugKey(s)
+    val patched = key in patchedKeys || s.rva in patchedRvas
+    val tier = hintTier(s)
+    val tierColor = when (tier) { 0 -> cSuccess(); 2 -> cError(); else -> cWarning() }
+    val tierLabel = when (tier) { 0 -> "Safe · try first"; 2 -> "Risky · back up first"; else -> "Powerful · test in game" }
+
+    // ---- header: [tick] [category] [✓ Patched] ......... RVA  ☆
+    val check = CheckBox(this).apply {
+        isChecked = key in selectedKeys
+        minimumWidth = 0; setPadding(0, 0, 0, 0); scaleX = 0.85f; scaleY = 0.85f
+        setOnCheckedChangeListener { _, c -> if (c) selectedKeys.add(key) else selectedKeys.remove(key); refreshPatchSelectedBtn() }
+    }
     val pill = tv("${catEmoji(s.category)}  ${s.category.uppercase()}" + if (isUiClass(s)) " • UI" else "", MR.style.TextAppearance_Material3_LabelSmall).apply {
         typeface = fontTitle(); letterSpacing = 0.08f; setTextColor(col.toInt())
         background = GradientDrawable().apply { setColor((col and 0x00FFFFFF) or 0x26000000); cornerRadius = dp(8).toFloat() }
         setPadding(dp(8), dp(2), dp(8), dp(2))
     }
+    val star = TextView(this).apply {
+        text = if (key in favs) "★" else "☆"; textSize = 20f; setTextColor(if (key in favs) cWarning() else cOnVariant())
+        setPadding(dp(10), 0, 0, 0)
+        setOnClickListener {
+            val f2 = favKeys(); if (key in f2) f2.remove(key) else f2.add(key); saveFavs(f2)
+            renderSuggestions(); toast(if (key in f2) "Added to Favorites" else "Removed from Favorites")
+        }
+    }
     val top = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        addView(pill); addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        addView(hint("RVA 0x%X".format(s.rva)).apply { typeface = fontMono() })
+        addView(check, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(4) })
+        addView(pill)
+        if (patched) addView(TextView(context).apply {
+            text = "✓ PATCHED"; typeface = fontTitle(); textSize = 10.5f; letterSpacing = 0.06f; setTextColor(cSuccess()); setPadding(dp(8), dp(2), dp(8), dp(2))
+            background = GradientDrawable().apply { setColor((cSuccess() and 0x00FFFFFF) or 0x26000000); cornerRadius = dp(8).toFloat() }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(6) })
+        addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(hint("0x%X".format(s.rva)).apply { typeface = fontMono() })
+        addView(star)
     }
-    // Split "QuestBoard.get__HasClaimableAchievements" into two labelled lines:
-    // Class: QuestBoard
-    // Method: get__HasClaimableAchievements
-    // Long method names wrap onto the next line instead of running off the card.
-    val classV = tv("Class: " + s.cls, MR.style.TextAppearance_Material3_TitleSmall).apply {
-        typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(0, dp(8), 0, 0)
+
+    // ---- title: readable method name, owner + return type underneath
+    val nm = SugText.name(s.cls, s.method)
+    val titleV = TextView(this).apply {
+        text = nm.title; typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 15f; setTextColor(cOnSurface()); setPadding(0, dp(10), 0, 0)
     }
-    val methodV = tv("Method: " + s.method, MR.style.TextAppearance_Material3_TitleSmall).apply {
-        typeface = fontBodyMedium(); setTextColor(cOnSurface().toInt()); setPadding(0, dp(2), 0, 0)
+    val owner = if (nm.badge != null) (nm.badge + if (nm.owner.isNotEmpty()) " in " + nm.owner else "") else nm.owner
+    val sub = listOf(owner, "returns " + s.ret).filter { it.isNotBlank() }.joinToString("  ·  ")
+    val subV = hint(sub).apply { setPadding(0, dp(2), 0, 0) }
+    val noteV = if (s.note.isNotBlank()) hint(s.note).apply { setPadding(0, dp(2), 0, 0) } else null
+
+    // ---- result box: what the patch does
+    val (eMain, eUnit) = SugText.effect(s.kind, s.value)
+    val box = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(9), dp(12), dp(9))
+        background = GradientDrawable().apply { setColor((cSuccess() and 0x00FFFFFF) or 0x14000000); cornerRadius = dp(12).toFloat(); setStroke(dp(1), (cSuccess() and 0x00FFFFFF) or 0x66000000) }
+        addView(TextView(context).apply { text = "▶"; textSize = 10f; setTextColor(cSuccess()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
+        addView(TextView(context).apply { text = eMain; typeface = fontMono(); textSize = 13.5f; setTextColor(cSuccess()) })
+        if (eUnit != null) addView(TextView(context).apply { text = eUnit; typeface = fontMono(); textSize = 12f; setTextColor(cOnVariant()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
     }
-    // Tier row: ● Safe / Powerful / Risky + WHY line — the user no longer has to guess.
-    val tier = hintTier(s)
-    val tierLabel = when (tier) { 0 -> "●  SAFE — TRY FIRST"; 2 -> "●  RISKY — BACKUP FIRST"; else -> "●  POWERFUL — TEST IT" }
-    val tierColor = when (tier) { 0 -> cSuccess(); 2 -> cError(); else -> cWarning() }
-    val tierV = tv(tierLabel, MR.style.TextAppearance_Material3_LabelSmall).apply { typeface = fontTitle(); setTextColor(tierColor.toInt()) }
-    val whyV = tv(whyText(s), MR.style.TextAppearance_Material3_BodySmall).apply { typeface = fontBody(); setTextColor(cOnVariant().toInt()); setPadding(0, dp(2), 0, 0) }
-    // Effect line is coloured: green = safe return-value patch, orange = check what it does first
-    val effect = tv(effectText(s), MR.style.TextAppearance_Material3_BodyMedium).apply {
-        typeface = fontBodyMedium(); setTextColor(cSuccess().toInt())
+
+    // ---- risk row: ● Powerful · test in game ........ Details ▾ (the long explanation is hidden until asked for)
+    val why = hint(whyText(s)).apply { visibility = View.GONE; setPadding(dp(2), dp(4), 0, 0) }
+    val details = TextView(this).apply { text = "Details ▾"; textSize = 12f; typeface = fontBodyMedium(); setTextColor(cPrimary()); setPadding(dp(8), dp(6), 0, dp(6)) }
+    details.setOnClickListener {
+        val open = why.visibility != View.VISIBLE
+        why.visibility = if (open) View.VISIBLE else View.GONE
+        details.text = if (open) "Details ▴" else "Details ▾"
     }
-    // ONE row: [☐] [★] [Copy] [Apply fix] [Edit] — compact buttons, own widths, nothing clipped.
-    val key = sugKey(s)
-    val check = CheckBox(this).apply {
-        isChecked = key in selectedKeys
-        minimumWidth = 0; setPadding(0, 0, 0, 0)
-        scaleX = 0.85f; scaleY = 0.85f // smaller tick box = ~8dp saved, still tappable
-        setOnCheckedChangeListener { _, c -> if (c) selectedKeys.add(key) else selectedKeys.remove(key); refreshPatchSelectedBtn() }
+    val risk = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0)
+        addView(TextView(context).apply { text = "●  " + tierLabel.uppercase(); typeface = fontTitle(); textSize = 11f; letterSpacing = 0.04f; setTextColor(tierColor) })
+        addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(details)
     }
-    val star = compactBtn(if (key in favs) "★" else "☆") {
-        val f2 = favKeys(); if (key in f2) f2.remove(key) else f2.add(key); saveFavs(f2)
-        renderSuggestions(); toast(if (key in f2) "Added to Favorites" else "Removed from Favorites")
+
+    // ---- actions: [copy] [edit] [ Apply fix | Undo ]
+    fun iconBtn(glyph: String, desc: String, f: () -> Unit) = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
+        text = glyph; textSize = 15f; contentDescription = desc; isAllCaps = false
+        minimumWidth = 0; minWidth = 0; insetTop = 0; insetBottom = 0; setPadding(0, 0, 0, 0); cornerRadius = dp(12)
+        setOnClickListener { f() }
     }
-    val copy = compactBtn("Copy") { copyText("patch", "0x%X  %s.%s  %s".format(s.rva, s.cls, s.method, s.patch())) }
+    val copy = iconBtn("📋", "Copy patch line") { copyText("patch", "0x%X  %s.%s  %s".format(s.rva, s.cls, s.method, s.patch())) }
+    val edit = iconBtn("✏️", "Edit in the Patch tab") { applySuggestion(s) }
     lateinit var ap: MaterialButton
-    ap = compactBtn("Apply fix", 2) { quickApply(s) { ap.text = "Applied ✓" } }
-    val edit = compactBtn("Edit") { applySuggestion(s) }
-    // ONE row, NO scroll, NO clipping: weighted row fills the card exactly.
-    // Weights: ☐ 0.7 / ☆ 0.9 / Copy 1.0 / Apply fix 1.5 / Edit 0.9 = 5.0
-    // On a 360dp phone with 16dp card padding: ~328dp inside -> Apply fix ~98dp,
-    // Copy ~65dp, Edit ~59dp — every label fully visible, nothing out of border.
+    if (patched) {
+        ap = compactBtn("Undo", 2) {
+            val off = toFileOffset(s.rva, true)
+            val e = if (off == null) null else history.lastOrNull { it.off == off }
+            if (e == null) toast("Not found in this session's history. Use Start → Undo.")
+            else { patchedKeys.remove(key); patchedRvas.remove(s.rva); appliedSugs.remove(key); undoHistoryEntry(e) }
+        }
+    } else ap = compactBtn("Apply fix", 0) { quickApply(s) { ap.text = "Applied ✓" } }
+    ap.textSize = 13.5f; ap.cornerRadius = dp(12)
     val actions = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(8), 0, 0)
-        fun addW(v: View, w: Float) = addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, w).apply { if (childCount > 0) marginStart = dp(4) })
-        addW(check, 0.7f); addW(star, 0.9f); addW(copy, 1.0f); addW(ap, 1.5f); addW(edit, 0.9f)
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0)
+        addView(copy, LinearLayout.LayoutParams(dp(44), dp(44)))
+        addView(edit, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) })
+        addView(ap, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
     }
-    val patchedMark = if (key in patchedKeys) hintSuccess("✓ Patched this session") else null // 11. patched marker
-    return if (patchedMark != null) card(top, classV, methodV, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), patchedMark, actions)
-    else card(top, classV, methodV, tierV, whyV, effect, hint("returns " + s.ret + "   " + s.note).top(2), actions)
+
+    val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    body.addView(top); body.addView(titleV); body.addView(subV); noteV?.let { body.addView(it) }
+    body.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+    body.addView(risk); body.addView(why); body.addView(actions)
+    return accentCard(tierColor, body)
 }
+
+/** Signature of a card: cards with the same one are "similar" and long runs of them are folded. */
+internal fun MainActivity.sugSignature(s: Suggestion): String = "${s.category}|${hintTier(s)}|${s.kind}|${s.value}|${s.note}"
 
 internal fun MainActivity.saveSearchHistory() {
     val q = filterField.text.trim(); if (q.length < 2) return
@@ -467,8 +515,15 @@ internal fun MainActivity.renderSuggestions() {
     if (patchAllBtnReady) patchAllBtn.visibility = View.VISIBLE
     if (addBatchBtnReady) addBatchBtn.visibility = View.VISIBLE
     if (techDetailsBtnReady) techDetailsBtn.visibility = View.VISIBLE
-    list.take(sugLimit).forEachIndexed { i, s ->
-        val c = suggestionCard(s, favs); sugList.addView(c); if (i < 10) c.enter(i * 30L)
+    val shown = list.take(sugLimit)
+    // Long runs of near-identical cards (same category, risk, value and note) fold: first 3 stay, the rest sit behind one row.
+    val runs = SugFold.runs(shown.map { sugSignature(it) })
+    var added = 0
+    shown.forEachIndexed { i, s ->
+        val run = runs.firstOrNull { i >= it.start && i < it.start + it.count }
+        val folded = run != null && run.key !in expandedGroups && i >= run.start + 3
+        if (run != null && i == run.start + 3 && run.key !in expandedGroups) sugList.addView(foldRow(run, shown[i]))
+        if (!folded) { val c = suggestionCard(s, favs); sugList.addView(c); if (added < 10) c.enter(added * 30L); added++ }
     }
     if (list.size > sugLimit) { moreBtn.text = "Show more (" + (list.size - sugLimit) + " left)"; moreBtn.visibility = View.VISIBLE }
     else moreBtn.visibility = View.GONE
@@ -478,6 +533,17 @@ internal fun MainActivity.renderSuggestions() {
 // One method = one card. The analyzer emits one Suggestion per keyword match,
 // so get_QuestFocusGroupChangeAllowed matched BOTH Bars and Daily and showed twice
 // with the same RVA 0x225C6E0. First occurrence wins (Bars sorts before Daily).
+
+/** "▸ 9 more similar" row that opens a folded run of cards. */
+internal fun MainActivity.foldRow(run: SugFold.Run, sample: Suggestion): View = TextView(this).apply {
+    val hidden = run.count - 3
+    text = "▸  $hidden more similar  ·  ${sample.category}, " + SugText.effect(sample.kind, sample.value).first.lowercase()
+    typeface = fontBodyMedium(); textSize = 13f; setTextColor(cPrimary()); gravity = Gravity.CENTER
+    setPadding(dp(14), dp(14), dp(14), dp(14)); background = outlineDrawable(14)
+    isClickable = true; isFocusable = true
+    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
+    setOnClickListener { expandedGroups.add(run.key); renderSuggestions() }
+}
 
 internal fun MainActivity.dedupByRva(list: List<Suggestion>): List<Suggestion> = list.distinctBy { it.rva }
 

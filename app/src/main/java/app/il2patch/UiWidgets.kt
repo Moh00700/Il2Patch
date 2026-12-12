@@ -248,6 +248,20 @@ internal fun MainActivity.dropdownField(labelText: String, helperText: String, i
     return col
 }
 
+/** Card with a thin coloured strip on its left edge (used for the risk level on suggestion cards). */
+internal fun MainActivity.accentCard(accent: Int, body: LinearLayout): MaterialCardView {
+    val c = MaterialCardView(this, null, MR.attr.materialCardViewFilledStyle)
+    val wrap = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    wrap.addView(View(this).apply { setBackgroundColor(accent) }, LinearLayout.LayoutParams(dp(4), MATCH_PARENT))
+    body.setPadding(dp(14), dp(12), dp(16), dp(14))
+    wrap.addView(body, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    c.addView(wrap); c.radius = dp(20).toFloat()
+    c.setCardBackgroundColor(cCardBg()); c.cardElevation = 0f
+    c.strokeWidth = dp(1); c.strokeColor = cBorder()
+    c.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
+    return c
+}
+
 internal fun MainActivity.card(vararg children: View): MaterialCardView {
     val c = MaterialCardView(this, null, MR.attr.materialCardViewFilledStyle)
     val col = LinearLayout(this).apply {

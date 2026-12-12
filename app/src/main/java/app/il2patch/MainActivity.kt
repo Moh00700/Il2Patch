@@ -126,6 +126,7 @@ class MainActivity : AppCompatActivity() {
         "System" to listOf("Save", "Settings")
     )
     internal val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
+    internal val expandedGroups = HashSet<String>() // Find: folded runs of similar cards that the user opened
     internal val patchedKeys = HashSet<String>() // 11. patched-this-session markers
     internal val appliedSugs = LinkedHashMap<String, Suggestion>() // same, kept whole so a smart profile can be saved
     internal val patchedRvas = HashSet<Long>() // same, by RVA — patching from the Patch tab (by address) never added a sugKey, so New showed everything
