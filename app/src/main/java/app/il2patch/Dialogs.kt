@@ -113,15 +113,44 @@ internal fun MainActivity.showChangelogDialog(v: String, text: String) {
     dialog.show()
 }
 
+// ---------- Shared "hero" header for the three update dialogs ----------
+private fun tintOf(c: Int, a: Int) = (c and 0x00FFFFFF) or (a shl 24)
+
+/** Round badge with a glyph, a centred title and a version pill. */
+private fun MainActivity.heroHeader(glyph: String, accent: Int, title: String, pill: String): LinearLayout =
+    LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(18), 0, dp(4))
+        addView(TextView(context).apply {
+            text = glyph; gravity = Gravity.CENTER; textSize = 28f
+            typeface = Typeface.create(fontTitle(), Typeface.BOLD); setTextColor(accent)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(tintOf(accent, 0x26)); setStroke(dp(2), tintOf(accent, 0x80))
+            }
+        }, LinearLayout.LayoutParams(dp(64), dp(64)))
+        addView(TextView(context).apply {
+            text = title; typeface = fontTitle(); textSize = 22f; setTextColor(cOnSurface()); gravity = Gravity.CENTER; letterSpacing = -0.01f
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(14) })
+        addView(TextView(context).apply {
+            text = pill; typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 13f; setTextColor(cPrimary())
+            setPadding(dp(14), dp(5), dp(14), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(tintOf(cPrimary(), 0x26)) }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+    }
+
 // ---------- Update available ----------
 internal fun MainActivity.showUpdateDialog(tag: String, notes: String, apkUrl: String?) {
     val sections = ChangelogDoc.parse(notes, stopAtEarlier = true)
-    val header = versionHeader("v" + appVersion() + "  →  " + tag, "A newer build is on GitHub.")
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(heroHeader("↑", cPrimary(), "Update available", "v" + appVersion() + "  →  " + tag))
+        addView(label("WHAT'S NEW").apply { setPadding(0, dp(18), 0, dp(2)) })
+    }
     val content = changelogView(sections, header, "https://github.com/Moh00700/Il2Patch/releases/tag/$tag")
     val download = dialogButton("Download", 0)
     val view = dialogButton("View release", 2)
     val later = dialogButton("Later", 3)
-    val dialog = MaterialAlertDialogBuilder(this).setTitle("Update available")
+    val dialog = MaterialAlertDialogBuilder(this)
         .setView(dialogShell(content, download to 1f, view to 1f, later to 0.6f)).create()
     download.setOnClickListener {
         dialog.dismiss()
@@ -147,15 +176,17 @@ internal fun MainActivity.showDownloadDialog(tag: String, onCancel: () -> Unit):
         isIndeterminate = true; max = 1000
         setIndicatorColor(primaryFill()); trackColor = cBorder(); trackThickness = dp(8); trackCornerRadius = dp(4)
     }
-    val label = TextView(this).apply { text = "Connecting…"; typeface = fontMono(); textSize = 12.5f; setTextColor(cOnVariant()) }
+    val label = TextView(this).apply { text = "Connecting…"; typeface = fontMono(); textSize = 12.5f; setTextColor(cOnVariant()); gravity = Gravity.CENTER }
     val col = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(6))
-        addView(versionHeader(tag, "Downloading the update APK from GitHub. It is checked before you can install it."))
-        addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
-        addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(6))
+        addView(heroHeader("↓", cPrimary(), "Downloading", "v" + appVersion() + "  →  " + tag))
+        addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(22) })
+        addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+        addView(hint("From GitHub. The file is checked before you can install it.").apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(4)) },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
     val cancel = dialogButton("Cancel", 2)
-    val dialog = MaterialAlertDialogBuilder(this).setTitle("Downloading update")
+    val dialog = MaterialAlertDialogBuilder(this)
         .setView(dialogShell(col, cancel to 1f)).setCancelable(false).create()
     cancel.setOnClickListener { cancel.isEnabled = false; cancel.text = "Cancelling…"; onCancel() }
     dialog.show()
@@ -164,31 +195,9 @@ internal fun MainActivity.showDownloadDialog(tag: String, onCancel: () -> Unit):
 
 internal fun MainActivity.showUpdateReadyDialog(tag: String, verified: Boolean, onInstall: () -> Unit) {
     val accent: Int = if (verified) cSuccess() else cWarning()
-    fun tint(c: Int, a: Int) = (c and 0x00FFFFFF) or (a shl 24)
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(22), dp(22), dp(22), dp(6)) }
-
-    // Round badge with a tick (or a warning mark)
-    col.addView(TextView(this).apply {
-        text = if (verified) "✓" else "!"; gravity = Gravity.CENTER; textSize = 30f
-        typeface = Typeface.create(fontTitle(), Typeface.BOLD); setTextColor(accent)
-        background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(tint(accent, 0x26)); setStroke(dp(2), tint(accent, 0x80))
-        }
-    }, LinearLayout.LayoutParams(dp(64), dp(64)))
-
-    col.addView(TextView(this).apply {
-        text = "Update ready"; typeface = fontTitle(); textSize = 22f; setTextColor(cOnSurface()); gravity = Gravity.CENTER
-        letterSpacing = -0.01f
-    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(14) })
-
-    // Version pill: v1.0.264  →  v1.0.265
-    col.addView(TextView(this).apply {
-        text = "v" + appVersion() + "  →  " + tag
-        typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 13f; setTextColor(cPrimary())
-        setPadding(dp(14), dp(5), dp(14), dp(5))
-        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(tint(cPrimary(), 0x26)) }
-    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+    fun tint(c: Int, a: Int) = tintOf(c, a)
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(22), dp(4), dp(22), dp(6)) }
+    col.addView(heroHeader(if (verified) "✓" else "!", accent, "Update ready", "v" + appVersion() + "  →  " + tag))
 
     // Verification card
     col.addView(LinearLayout(this).apply {
