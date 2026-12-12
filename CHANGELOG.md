@@ -1,19 +1,19 @@
 ## Il2Patch — What's NEW
 
-- NEW: Update download resumes automatically if the connection drops.
-  
-- NEW: Download progress shows in the notification.
+- NEW: Integrity category finds root, emulator, tamper and signature checks.
 
-- NEW: Update ready dialog redesigned with a status badge and version pill.
-  
-- NEW: Update ready dialog explains that the update keeps your settings.
+- NEW: Hints for revive and respawn functions.
 
-- NEW: Update available dialog redesigned with a badge, version pill and What's new section.
-  
-- NEW: Download dialog redesigned with a thicker progress bar and a check note.
-  
-- FIX: All three update dialogs now share the same look.
+- NEW: Hints for boosters, power-ups, shards, orbs, souls, essence, elixir and potions.
 
-- FIX: Update download no longer fails when you switch to another app.
+- NEW: Validate, verify and detect functions are now recognised as checks.
 
-- FIX: Install button now reads "Install now".
+- NEW: Sort in Find: By category, Best match first, Name A–Z, Address.
+
+- NEW: Progress bar and live step text while Analyse runs.
+
+- NEW: Content stays in a centred column on tablets and in landscape.
+
+- FIX: Small buttons are taller and easier to tap.
+
+- FIX: Find search and sorting are faster on large games.
