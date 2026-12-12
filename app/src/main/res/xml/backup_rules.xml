@@ -5,7 +5,6 @@
     <include domain="file" path="." />
     <include domain="database" path="." />
     <include domain="sharedpref" path="." />
-    <include domain="external" path="." />
 
     <!-- Work files: huge / regenerable / device-specific — never back them up. -->
     <exclude domain="file" path="work.bin" />

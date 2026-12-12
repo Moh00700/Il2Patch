@@ -437,6 +437,17 @@ internal fun MainActivity.undo(all: Boolean) {
     }
 }
 
+// "Undo all" reverts every change of this session, so ask first.
+internal fun MainActivity.confirmUndoAll() {
+    val p = st.patcher ?: return toast("Open a file first")
+    val n = p.journal.size
+    if (n == 0) return toast("Nothing to undo")
+    MaterialAlertDialogBuilder(this).setTitle("Undo all $n change(s)?")
+        .setMessage("Every patch made in this session will be reverted to the original bytes.")
+        .setPositiveButton("Undo all") { _, _ -> undo(true) }
+        .setNegativeButton("Cancel", null).show()
+}
+
 // Format reference above the Patch list editor: one row per line type, tap a row to add it to the list.
 internal fun MainActivity.patchFormatGuide(): View {
     val rows = listOf(

@@ -338,6 +338,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
     // ---- header: [tick] [category] [✓ Patched] ......... RVA  ☆
     val check = CheckBox(this).apply {
         isChecked = key in selectedKeys
+        contentDescription = "Select ${s.cls}.${s.method}"
         minimumWidth = 0; setPadding(0, 0, 0, 0); scaleX = 0.85f; scaleY = 0.85f
         setOnCheckedChangeListener { _, c -> if (c) selectedKeys.add(key) else selectedKeys.remove(key); refreshPatchSelectedBtn() }
     }
@@ -348,7 +349,8 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
     }
     val star = TextView(this).apply {
         text = if (key in favs) "★" else "☆"; textSize = 20f; setTextColor(if (key in favs) cWarning() else cOnVariant())
-        setPadding(dp(10), 0, 0, 0)
+        setPadding(dp(10), dp(8), dp(4), dp(8)); minimumWidth = dp(48); minimumHeight = dp(48); gravity = Gravity.CENTER
+        contentDescription = if (key in favs) "Remove from favorites" else "Add to favorites"
         setOnClickListener {
             val f2 = favKeys(); if (key in f2) f2.remove(key) else f2.add(key); saveFavs(f2)
             renderSuggestions(); toast(if (key in f2) "Added to Favorites" else "Removed from Favorites")

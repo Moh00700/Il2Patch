@@ -350,6 +350,7 @@ internal fun MainActivity.header(): View {
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         adjustViewBounds = true
+        contentDescription = "Il2Patch logo"
     }
     titleRow.addView(logoView, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
     titleRow.addView(il2Part); titleRow.addView(patchPart)
