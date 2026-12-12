@@ -29,7 +29,7 @@ internal fun MainActivity.refreshHistory() {
         if (clearHistoryBtnReady) clearHistoryBtn.visibility = if (history.isEmpty()) View.GONE else View.VISIBLE
         historyList.removeAllViews()
         if (history.isEmpty()) {
-            historyList.addView(hint("No patches yet this session."))
+            historyList.addView(emptyState("🩹", "No patches yet", "Patches you apply show up here so you can undo them."))
         } else {
             history.reversed().forEach { e ->
                 historyList.addView(row(
@@ -71,7 +71,7 @@ internal fun MainActivity.refreshRecent() {
         recentList.removeAllViews()
         val list = recentEntries()
         if (list.isEmpty()) {
-            recentList.addView(hint("Nothing patched yet."))
+            recentList.addView(emptyState("🕘", "Nothing patched yet", "Your latest patches appear here for one-tap reuse."))
         } else {
             list.forEach { e ->
                 val label = e.getOrNull(0) ?: ""; val rvaHex = e.getOrNull(1) ?: ""
@@ -458,7 +458,7 @@ internal fun MainActivity.patchFormatGuide(): View {
         "find FD 7B ?? A9 +4: nop" to "Find a pattern, patch at +4",
         "# comment" to "Ignored")
     val box = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(14)
+        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(Ui.R_FIELD)
     }
     box.addView(tv("FORMAT  ·  one per line, numbers in HEX", MR.style.TextAppearance_Material3_LabelLarge).apply {
         typeface = fontTitle(); textSize = 11.5f; letterSpacing = 0.08f; setTextColor(cPrimary())

@@ -66,7 +66,7 @@ internal fun MainActivity.closeFiles() {
 
 /** One loaded file as a small outlined block: dot + name + tag on top, then label / value rows (value may carry its own colour). */
 private fun MainActivity.fileBlock(name: String, tag: String, dot: Int, rows: List<Triple<String, String, Int?>>, warn: String? = null): LinearLayout {
-    val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = outlineDrawable(14) }
+    val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.BLOCK_H), dp(Ui.BLOCK_V), dp(Ui.BLOCK_H), dp(Ui.BLOCK_V)); background = outlineDrawable(Ui.R_FIELD) }
     b.addView(LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         addView(TextView(context).apply { text = "●"; textSize = 10f; setTextColor(dot) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })

@@ -91,7 +91,7 @@ internal fun MainActivity.compactBtn(text: String, kind: Int = 2, f: () -> Unit)
     else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
     b.text = text; b.isAllCaps = false
     b.typeface = fontBodyMedium(); b.textSize = 12.5f
-    b.cornerRadius = dp(10); b.minimumHeight = dp(40); b.minimumWidth = 0 // 40dp: easier to hit than the old 32dp
+    b.cornerRadius = dp(Ui.R_SMALL); b.minimumHeight = dp(40); b.minimumWidth = 0 // 40dp: easier to hit than the old 32dp
     b.setPadding(dp(6), 0, dp(6), 0)
     b.insetTop = 0; b.insetBottom = 0
     b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
@@ -168,7 +168,7 @@ internal fun MainActivity.styleSegButton(b: MaterialButton) {
 
 /** Outlined field look shared by the dropdowns, the search box and Search history: no fill, thin border, 14dp corners. */
 internal fun MainActivity.fieldBoxDrawable(): GradientDrawable = GradientDrawable().apply {
-    setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(14).toFloat()
+    setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(Ui.R_FIELD).toFloat()
     setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
 }
 
@@ -198,7 +198,7 @@ internal fun MainActivity.showDropdownDialog(titleText: String, items: List<Stri
         val isSel = categoryNameOf(item) == categoryNameOf(current) || item == current
         val (name, count) = splitCount(item)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), 0); minimumHeight = dp(50) }
-        if (isSel) row.background = GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(14).toFloat() }
+        if (isSel) row.background = GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(Ui.R_FIELD).toFloat() }
         row.addView(TextView(this).apply { text = "●"; textSize = 8f; setTextColor(if (isSel) cPrimary() else cBorder()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(12) })
         row.addView(TextView(this).apply { text = name; textSize = 15f; typeface = fontBodyMedium(); setTextColor(if (isSel) cPrimary() else cOnSurface()); maxLines = 2 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (count != null) row.addView(TextView(this).apply {
@@ -268,7 +268,7 @@ internal fun MainActivity.card(vararg children: View): MaterialCardView {
         orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(16))
     }
     children.forEach { col.addView(it) }
-    c.addView(col); c.radius = dp(24).toFloat()
+    c.addView(col); c.radius = dp(Ui.R_CARD).toFloat()
     c.setCardBackgroundColor(cCardBg())
     c.cardElevation = 0f
     c.strokeWidth = dp(1); c.strokeColor = cBorder() // demo: outlined card, no shadow
@@ -296,13 +296,13 @@ internal fun MainActivity.resultText() = tv("Nothing yet.", MR.style.TextAppeara
 internal fun MainActivity.page(vararg views: View) = ScrollView(this).apply {
     setBackgroundColor(android.graphics.Color.TRANSPARENT) // global gems + cBg() behind
     val col = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(72)) // 72dp bottom: just clears the floating nav (~64dp) + a small gap — was 96dp, left a big empty strip at the bottom of every tab
+        orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_PAGE), dp(8), dp(Ui.SIDE_PAGE), dp(72)) // 72dp bottom: just clears the floating nav (~64dp) + a small gap — was 96dp, left a big empty strip at the bottom of every tab
     }
     views.forEach { col.addView(it) }; addView(col); clipToPadding = false
     // Wide screens (tablets, landscape): keep the content in a centred column about 640dp wide
     // instead of stretching cards and buttons edge to edge. Phones in portrait keep the 20dp sides.
     addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
-        val side = maxOf(dp(20), ((r - l) - dp(640)) / 2)
+        val side = maxOf(dp(Ui.SIDE_PAGE), ((r - l) - dp(640)) / 2)
         if (col.paddingLeft != side) col.post { col.setPadding(side, col.paddingTop, side, col.paddingBottom) }
     }
 }
@@ -351,7 +351,7 @@ internal fun MainActivity.header(): View {
         if (logoId != 0) setImageResource(logoId)
         else { // fallback: lavender rounded square with Il2 — only shows if no logo file exists
             background = GradientDrawable().apply {
-                setColor(0xFFC4B5FD.toInt()); cornerRadius = dp(12).toFloat()
+                setColor(0xFFC4B5FD.toInt()); cornerRadius = dp(Ui.R_CONTROL).toFloat()
             }
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
@@ -371,6 +371,30 @@ internal fun MainActivity.header(): View {
     outer.addView(statusText)
     return outer
 }
+
+/** Fills [box] with an "empty" message: icon, heading, one line of help and an optional button. */
+internal fun MainActivity.fillEmptyState(box: LinearLayout, icon: String, heading: String, body: String,
+                                         actionLabel: String? = null, action: (() -> Unit)? = null, compact: Boolean = false) {
+    box.removeAllViews()
+    box.orientation = LinearLayout.VERTICAL; box.gravity = Gravity.CENTER_HORIZONTAL
+    val v = dp(if (compact) 14 else 24)
+    box.setPadding(dp(20), v, dp(20), v)
+    box.background = outlineDrawable(Ui.R_FIELD)
+    box.addView(TextView(this).apply { text = icon; textSize = if (compact) 22f else 34f; gravity = Gravity.CENTER },
+        LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    box.addView(TextView(this).apply {
+        text = heading; typeface = fontTitle(); textSize = if (compact) 15f else 17f; setTextColor(cOnSurface()); gravity = Gravity.CENTER
+    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+    box.addView(hint(body).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) },
+        LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    if (actionLabel != null && action != null) {
+        box.addView(btn(actionLabel, 1) { action() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
+    }
+}
+
+/** A ready-made empty-state box (for lists that fill it once). */
+internal fun MainActivity.emptyState(icon: String, heading: String, body: String, compact: Boolean = true): LinearLayout =
+    LinearLayout(this).also { fillEmptyState(it, icon, heading, body, compact = compact) }
 
 internal fun <T : View> T.top(v: Int): T {
     layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = (v * resources.displayMetrics.density).toInt() }; return this

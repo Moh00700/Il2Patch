@@ -117,7 +117,7 @@ internal fun MainActivity.showMultiCategoryDialog() {
             tv.setTextColor(if (sel) cPrimary() else cOnSurface())
             cnt.setTextColor(if (sel) cPrimary() else cOnVariant())
             cnt.background = GradientDrawable().apply { setColor(if (isNight()) 0x22FFFFFF else 0x14000000); cornerRadius = dp(10).toFloat() }
-            row.background = if (sel) GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(14).toFloat() } else null
+            row.background = if (sel) GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(Ui.R_FIELD).toFloat() } else null
         }
         paint(); rows.add(::paint)
         row.addView(box, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
@@ -265,12 +265,13 @@ internal fun MainActivity.findPage(): ScrollView {
     filterField = newField("Search suggestions...", 1, false, null)
     // Same look as the Search history / Group fields: outlined, 14dp corners, no fill.
     filterField.layout.apply {
-        setBoxCornerRadii(dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat())
+        setBoxCornerRadii(dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat())
         boxBackgroundColor = android.graphics.Color.TRANSPARENT
         setBoxStrokeColor(if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
     }
     sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    emptyText = hint("Run Analyse to see suggestions.").apply { setPadding(dp(4), dp(8), 0, dp(8)) }
+    emptyCard = LinearLayout(this).apply { layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(8) } }
+    fillEmptyState(emptyCard, "🔍", "No suggestions yet", "Load a game on Start, then tap Analyse.", "Go to Start", { go(0) })
     moreBtn = btn("Show more", 2) { sugLimit += 25; renderSuggestions() }
     moreBtn.visibility = View.GONE
     // 9. Patch every ticked suggestion in one go. 6. Recently patched, one tap to reuse.
@@ -301,7 +302,7 @@ internal fun MainActivity.findPage(): ScrollView {
         historyPill,
         filtersCard.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) },
         showingText,
-        emptyText, sugList.top(0), moreBtn.top(4),
+        emptyCard, sugList.top(0), moreBtn.top(4),
         patchSelectedBtn.top(4),
         btn("Patch all in a category", 2) { patchAllInCategory() }.top(4).also { patchAllBtn = it },
         btn("Add shown to Batch list", 2) { sendToBatch() }.top(8).also { addBatchBtn = it },
@@ -393,7 +394,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
     val (eMain, eUnit) = SugText.effect(s.kind, s.value)
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(9), dp(12), dp(9))
-        background = GradientDrawable().apply { setColor((cSuccess() and 0x00FFFFFF) or 0x14000000); cornerRadius = dp(12).toFloat(); setStroke(dp(1), (cSuccess() and 0x00FFFFFF) or 0x66000000) }
+        background = GradientDrawable().apply { setColor((cSuccess() and 0x00FFFFFF) or 0x14000000); cornerRadius = dp(Ui.R_CONTROL).toFloat(); setStroke(dp(1), (cSuccess() and 0x00FFFFFF) or 0x66000000) }
         addView(TextView(context).apply { text = "▶"; textSize = 10f; setTextColor(cSuccess()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
         addView(TextView(context).apply { text = eMain; typeface = fontMono(); textSize = 13.5f; setTextColor(cSuccess()) })
         if (eUnit != null) addView(TextView(context).apply { text = eUnit; typeface = fontMono(); textSize = 12f; setTextColor(cOnVariant()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
@@ -417,7 +418,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
     // ---- actions: [copy] [edit] [ Apply fix | Undo ]
     fun iconBtn(glyph: String, desc: String, f: () -> Unit) = MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply {
         text = glyph; textSize = 15f; contentDescription = desc; isAllCaps = false
-        minimumWidth = 0; minWidth = 0; insetTop = 0; insetBottom = 0; setPadding(0, 0, 0, 0); cornerRadius = dp(12)
+        minimumWidth = 0; minWidth = 0; insetTop = 0; insetBottom = 0; setPadding(0, 0, 0, 0); cornerRadius = dp(Ui.R_CONTROL)
         setOnClickListener { f() }
     }
     val copy = iconBtn("📋", "Copy patch line") { copyText("patch", "0x%X  %s.%s  %s".format(s.rva, s.cls, s.method, s.patch())) }
@@ -431,7 +432,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
             else { patchedKeys.remove(key); patchedRvas.remove(s.rva); appliedSugs.remove(key); undoHistoryEntry(e) }
         }
     } else ap = compactBtn("Apply fix", 0) { quickApply(s) { ap.text = "Applied ✓" } }
-    ap.textSize = 13.5f; ap.cornerRadius = dp(12)
+    ap.textSize = 13.5f; ap.cornerRadius = dp(Ui.R_CONTROL)
     val actions = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0)
         addView(copy, LinearLayout.LayoutParams(dp(44), dp(44)))
@@ -504,16 +505,17 @@ internal fun MainActivity.renderSuggestions() {
     val list = filteredSuggestions(favs = favs)
     updateShowingLine(list.take(sugLimit).size, list.size)
     if (list.isEmpty()) {
-        emptyText.text = when {
-            st.dump == null -> "Run Analyse to see suggestions."
-            st.suggestions.isEmpty() -> "No non-void functions with matching names were found."
-            showFavsOnly -> "No favorites yet — tap ⭐ on a card to favorite it, then it shows here."
-            filterField.text.trim().isNotEmpty() -> "No matches for \"${filterField.text.trim()}\". Clear the search to see everything."
-            findFilterMode == 1 -> "Nothing patched yet — patch something and it shows here."
-            findFilterMode == 2 -> "Nothing new — everything here is already patched."
-            else -> "No matches. Change the filters."
+        when {
+            st.dump == null -> if (st.patcher == null) fillEmptyState(emptyCard, "🔍", "No suggestions yet", "Load a game on Start, then tap Analyse.", "Go to Start", { go(0) })
+                else fillEmptyState(emptyCard, "🔍", "Ready to analyse", "Tap Analyse at the top of this tab to find gems, ads and premium functions.")
+            st.suggestions.isEmpty() -> fillEmptyState(emptyCard, "🤷", "Nothing found", "No functions with matching names were found in this game. Try the Patch tab with an address.")
+            showFavsOnly -> fillEmptyState(emptyCard, "⭐", "No favorites yet", "Tap the star on a card to keep it here.")
+            filterField.text.trim().isNotEmpty() -> fillEmptyState(emptyCard, "🔎", "No matches", "Nothing matches \"${filterField.text.trim()}\". Clear the search to see everything.", "Clear search", { filterField.text = ""; sugLimit = 25; renderSuggestions() })
+            findFilterMode == 1 -> fillEmptyState(emptyCard, "🩹", "Nothing patched yet", "Patch something and it shows here.")
+            findFilterMode == 2 -> fillEmptyState(emptyCard, "✅", "Nothing new", "Everything here is already patched.")
+            else -> fillEmptyState(emptyCard, "🧰", "No matches", "Change the group, category or filter.")
         }
-        emptyText.visibility = View.VISIBLE; moreBtn.visibility = View.GONE
+        emptyCard.visibility = View.VISIBLE; moreBtn.visibility = View.GONE
         // Nothing to patch yet — hide the action buttons instead of leaving
         // tappable buttons that do nothing (same rule as Clear history).
         if (patchSelectedBtnReady) patchSelectedBtn.visibility = View.GONE
@@ -522,7 +524,7 @@ internal fun MainActivity.renderSuggestions() {
         if (techDetailsBtnReady) techDetailsBtn.visibility = if (st.dump == null) View.GONE else View.VISIBLE
         return
     }
-    emptyText.visibility = View.GONE
+    emptyCard.visibility = View.GONE
     if (patchSelectedBtnReady) patchSelectedBtn.visibility = View.VISIBLE
     if (patchAllBtnReady) patchAllBtn.visibility = View.VISIBLE
     if (addBatchBtnReady) addBatchBtn.visibility = View.VISIBLE
@@ -551,7 +553,7 @@ internal fun MainActivity.foldRow(run: SugFold.Run, sample: Suggestion): View = 
     val hidden = run.count - 3
     text = "▸  $hidden more similar  ·  ${sample.category}, " + SugText.effect(sample.kind, sample.value).first.lowercase()
     typeface = fontBodyMedium(); textSize = 13f; setTextColor(cPrimary()); gravity = Gravity.CENTER
-    setPadding(dp(14), dp(14), dp(14), dp(14)); background = outlineDrawable(14)
+    setPadding(dp(14), dp(14), dp(14), dp(14)); background = outlineDrawable(Ui.R_FIELD)
     isClickable = true; isFocusable = true
     layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
     setOnClickListener { expandedGroups.add(run.key); renderSuggestions() }

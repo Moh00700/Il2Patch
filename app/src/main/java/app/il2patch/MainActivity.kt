@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity() {
     )
     internal lateinit var filterField: Field
     internal lateinit var sugList: LinearLayout
-    internal lateinit var emptyText: TextView
+    internal lateinit var emptyCard: LinearLayout // Find: shown instead of the list when there is nothing to show
     internal lateinit var moreBtn: MaterialButton
     internal var sugLimit = 25 // 25 shown first, +25 per "Show more" tap
     // Search debounce: typing "gems" fired 4 full rebuilds (sort + recount + rebuild
@@ -274,7 +274,7 @@ class MainActivity : AppCompatActivity() {
         init {
             layout.hint = hintText
             // Same look as the Find fields: outlined, 14dp corners, no fill.
-            layout.setBoxCornerRadii(dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat())
+            layout.setBoxCornerRadii(dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat())
             layout.boxBackgroundColor = android.graphics.Color.TRANSPARENT
             layout.setBoxStrokeColor(if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
             edit.setTextColor(cOnSurface().toInt()) // typed text: light gray in dark mode

@@ -28,8 +28,8 @@ internal class CappedScroll(context: android.content.Context, private val maxPx:
 internal fun MainActivity.dialogButton(text: String, kind: Int): MaterialButton {
     val b = if (kind == 2) MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) else MaterialButton(this)
     b.apply {
-        this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = 13.5f
-        cornerRadius = dp(14); maxLines = 1; isSingleLine = true; minWidth = 0
+        this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = Ui.TEXT_BODY
+        cornerRadius = dp(Ui.R_FIELD); maxLines = 1; isSingleLine = true; minWidth = 0
         setPadding(dp(8), 0, dp(8), 0)
         when (kind) {
             0 -> { backgroundTintList = ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) }
@@ -68,15 +68,15 @@ private fun MainActivity.bodyText(t: String, size: Float = 13.5f, color: Int = c
 
 /** Tappable "Full changelog" row at the bottom of a changelog dialog. */
 private fun MainActivity.changelogLink(url: String): View = TextView(this).apply {
-    text = "Full changelog on GitHub  ↗"; typeface = fontBodyMedium(); textSize = 13.5f; setTextColor(cPrimary())
-    gravity = Gravity.CENTER; setPadding(dp(14), dp(12), dp(14), dp(12)); background = outlineDrawable(14)
+    text = "Full changelog on GitHub  ↗"; typeface = fontBodyMedium(); textSize = Ui.TEXT_BODY; setTextColor(cPrimary())
+    gravity = Gravity.CENTER; setPadding(dp(Ui.BLOCK_H), dp(Ui.BLOCK_V), dp(Ui.BLOCK_H), dp(Ui.BLOCK_V)); background = outlineDrawable(Ui.R_FIELD)
     isClickable = true; isFocusable = true
     setOnClickListener { openUrl(url) }
 }
 
 /** The changelog / release notes: one row per item with a small coloured dot (green NEW, orange FIX, purple otherwise). */
 internal fun MainActivity.changelogView(sections: List<ChangelogDoc.Section>, header: View?, fullUrl: String): LinearLayout {
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)) }
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_DIALOG), dp(4), dp(Ui.SIDE_DIALOG), dp(8)) }
     header?.let { col.addView(it) }
     for (s in sections) {
         s.title?.let { col.addView(label(it).apply { setPadding(0, dp(14), 0, dp(4)) }) }
@@ -96,8 +96,8 @@ internal fun MainActivity.changelogView(sections: List<ChangelogDoc.Section>, he
 }
 
 private fun MainActivity.versionHeader(line: String, sub: String): View = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
-    background = outlineDrawable(14)
+    orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.BLOCK_H), dp(Ui.BLOCK_V), dp(Ui.BLOCK_H), dp(Ui.BLOCK_V))
+    background = outlineDrawable(Ui.R_FIELD)
     addView(TextView(context).apply { text = line; typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 14f; setTextColor(cPrimary()) })
     addView(hint(sub).apply { setPadding(0, dp(2), 0, 0) })
 }
@@ -134,7 +134,7 @@ private fun MainActivity.heroHeader(glyph: String, accent: Int, title: String, p
         addView(TextView(context).apply {
             text = pill; typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 13f; setTextColor(cPrimary())
             setPadding(dp(14), dp(5), dp(14), dp(5))
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(tintOf(cPrimary(), 0x26)) }
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(Ui.R_PILL).toFloat(); setColor(tintOf(cPrimary(), 0x26)) }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(10) })
     }
 
@@ -178,9 +178,9 @@ internal fun MainActivity.showDownloadDialog(tag: String, onCancel: () -> Unit):
     }
     val label = TextView(this).apply { text = "Connecting…"; typeface = fontMono(); textSize = 12.5f; setTextColor(cOnVariant()); gravity = Gravity.CENTER }
     val col = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(6))
+        orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_DIALOG), dp(4), dp(Ui.SIDE_DIALOG), dp(6))
         addView(heroHeader("↓", cPrimary(), "Downloading", "v" + appVersion() + "  →  " + tag))
-        addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(22) })
+        addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(Ui.SIDE_DIALOG) })
         addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
         addView(hint("From GitHub. The file is checked before you can install it.").apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(4)) },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -196,14 +196,14 @@ internal fun MainActivity.showDownloadDialog(tag: String, onCancel: () -> Unit):
 internal fun MainActivity.showUpdateReadyDialog(tag: String, verified: Boolean, onInstall: () -> Unit) {
     val accent: Int = if (verified) cSuccess() else cWarning()
     fun tint(c: Int, a: Int) = tintOf(c, a)
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(22), dp(4), dp(22), dp(6)) }
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(Ui.SIDE_DIALOG), dp(4), dp(Ui.SIDE_DIALOG), dp(6)) }
     col.addView(heroHeader(if (verified) "✓" else "!", accent, "Update ready", "v" + appVersion() + "  →  " + tag))
 
     // Verification card
     col.addView(LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
+        orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.BLOCK_H), dp(Ui.BLOCK_V), dp(Ui.BLOCK_H), dp(Ui.BLOCK_V))
         background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dp(14).toFloat(); setColor(tint(accent, 0x14)); setStroke(dp(1), tint(accent, 0x55))
+            cornerRadius = dp(Ui.R_FIELD).toFloat(); setColor(tint(accent, 0x14)); setStroke(dp(1), tint(accent, 0x55))
         }
         addView(TextView(context).apply {
             text = if (verified) "VERIFIED" else "NOT VERIFIED"
@@ -228,14 +228,14 @@ internal fun MainActivity.showLicenses() {
     val raw = try { resources.openRawResource(R.raw.third_party_licenses).bufferedReader().use { it.readText() } } catch (e: Exception) { null }
     if (raw == null) { toast("Could not load the licence text."); return }
     val doc = LicenseDoc.parse(raw)
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)) }
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_DIALOG), dp(4), dp(Ui.SIDE_DIALOG), dp(8)) }
     if (doc.intro.isNotEmpty()) col.addView(hint(doc.intro).apply { setPadding(0, 0, 0, dp(4)) })
     for (g in doc.groups) {
         col.addView(label(g.title.substringBefore(" (")).apply { setPadding(0, dp(14), 0, dp(4)) })
         g.title.substringAfter(" (", "").removeSuffix(")").takeIf { it.isNotEmpty() }?.let { col.addView(hint(it).apply { setPadding(dp(4), 0, 0, dp(6)) }) }
         for (e in g.entries) {
             val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(14)
+                orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(Ui.R_FIELD)
                 addView(TextView(context).apply { text = e.name; typeface = fontBodyMedium(); textSize = 14f; setTextColor(cOnSurface()) })
                 for (n in e.notes) addView(hint(n).apply { setPadding(0, dp(2), 0, 0) })
                 e.url?.let { u ->
@@ -257,7 +257,7 @@ internal fun MainActivity.showLicenses() {
             }
             val head = TextView(this).apply {
                 text = "▸  " + t.title; typeface = fontBodyMedium(); textSize = 13f; setTextColor(cPrimary())
-                setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(14)
+                setPadding(dp(14), dp(10), dp(14), dp(10)); background = outlineDrawable(Ui.R_FIELD)
             }
             head.setOnClickListener {
                 val open = body.visibility != View.VISIBLE
@@ -277,7 +277,7 @@ internal fun MainActivity.showLicenses() {
 // ---------- Architecture picker (APK / bundle with several libil2cpp.so) ----------
 /** items = (path of the library, size in bytes), best choice first. */
 internal fun MainActivity.showAbiDialog(items: List<Pair<String, Long>>, onPick: (Int) -> Unit) {
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(4), dp(22), dp(8)) }
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_DIALOG), dp(4), dp(Ui.SIDE_DIALOG), dp(8)) }
     col.addView(hint("This APK has more than one libil2cpp.so. Pick the one that matches the phone the game runs on.").apply { setPadding(0, 0, 0, dp(8)) })
     val cancel = dialogButton("Cancel", 2)
     val dialog = MaterialAlertDialogBuilder(this).setTitle("Choose the architecture")
@@ -294,7 +294,7 @@ internal fun MainActivity.showAbiDialog(items: List<Pair<String, Long>>, onPick:
             addView(TextView(context).apply { text = AbiPick.sizeText(size); typeface = fontMono(); textSize = 12f; setTextColor(cOnVariant()) })
         }
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = outlineDrawable(14)
+            orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.BLOCK_H), dp(Ui.BLOCK_V), dp(Ui.BLOCK_H), dp(Ui.BLOCK_V)); background = outlineDrawable(Ui.R_FIELD)
             isClickable = true; isFocusable = true
             addView(top)
             addView(hint(AbiPick.describe(abi)).apply { setPadding(dp(18), dp(3), 0, 0) })

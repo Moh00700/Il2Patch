@@ -55,7 +55,7 @@ internal fun MainActivity.pillDrawable(color: Int, radiusDp: Int = 28): Gradient
 // Demo: hairline border #3D3D3D + demo gradient teal -> sky -> blue
 internal fun MainActivity.cBorder(): Int = if (isNight()) 0xFF3D3D3D.toInt() else 0xFFCFCFCF.toInt() // outline must be visible on white too
 
-internal fun MainActivity.outlineDrawable(radiusDp: Int = 14): GradientDrawable =
+internal fun MainActivity.outlineDrawable(radiusDp: Int = Ui.R_FIELD): GradientDrawable =
     GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(radiusDp).toFloat(); setStroke(dp(1), cBorder()) }
 
 internal fun MainActivity.loadFont(resName: String, fallback: Typeface): Typeface = fontCache.getOrPut(resName) {
