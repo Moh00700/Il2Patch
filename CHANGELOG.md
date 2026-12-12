@@ -1,11 +1,19 @@
 ## Il2Patch — What's NEW
 
-- NEW: Undo all now asks for confirmation before reverting everything.
+- NEW: Update download resumes automatically if the connection drops.
   
-- FIX: Cloud backup and phone-to-phone transfer no longer copy large work files.
+- NEW: Download progress shows in the notification.
+
+- NEW: Update ready dialog redesigned with a status badge and version pill.
   
-- NEW: Screen readers can now read the select tick, favorite star and logo.
+- NEW: Update ready dialog explains that the update keeps your settings.
+
+- NEW: Update available dialog redesigned with a badge, version pill and What's new section.
   
-- FIX: Favorite star now has a larger tap area.
+- NEW: Download dialog redesigned with a thicker progress bar and a check note.
   
-- FIX: Update installs now share only the downloaded update file.
+- FIX: All three update dialogs now share the same look.
+
+- FIX: Update download no longer fails when you switch to another app.
+
+- FIX: Install button now reads "Install now".
