@@ -163,19 +163,52 @@ internal fun MainActivity.showDownloadDialog(tag: String, onCancel: () -> Unit):
 }
 
 internal fun MainActivity.showUpdateReadyDialog(tag: String, verified: Boolean, onInstall: () -> Unit) {
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(6)) }
+    val accent: Int = if (verified) cSuccess() else cWarning()
+    fun tint(c: Int, a: Int) = (c and 0x00FFFFFF) or (a shl 24)
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(22), dp(22), dp(22), dp(6)) }
+
+    // Round badge with a tick (or a warning mark)
     col.addView(TextView(this).apply {
-        text = if (verified) "✓  Verified" else "!  Not verified"
-        typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 13.5f
-        setTextColor(if (verified) cSuccess() else cWarning())
-    })
-    col.addView(bodyText(
-        if (verified) "Downloaded. It is signed with the same key as this app."
-        else "Downloaded, but this Android version cannot check the signing key. Install only if you trust the source.",
-        13f, cOnSurface()).apply { setPadding(0, dp(6), 0, dp(4)) })
-    val install = dialogButton("Install", 0); val later = dialogButton("Later", 2)
-    val dialog = MaterialAlertDialogBuilder(this).setTitle("Update $tag ready")
-        .setView(dialogShell(col, install to 1f, later to 1f)).create()
+        text = if (verified) "✓" else "!"; gravity = Gravity.CENTER; textSize = 30f
+        typeface = Typeface.create(fontTitle(), Typeface.BOLD); setTextColor(accent)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(tint(accent, 0x26)); setStroke(dp(2), tint(accent, 0x80))
+        }
+    }, LinearLayout.LayoutParams(dp(64), dp(64)))
+
+    col.addView(TextView(this).apply {
+        text = "Update ready"; typeface = fontTitle(); textSize = 22f; setTextColor(cOnSurface()); gravity = Gravity.CENTER
+        letterSpacing = -0.01f
+    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(14) })
+
+    // Version pill: v1.0.264  →  v1.0.265
+    col.addView(TextView(this).apply {
+        text = "v" + appVersion() + "  →  " + tag
+        typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 13f; setTextColor(cPrimary())
+        setPadding(dp(14), dp(5), dp(14), dp(5))
+        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(tint(cPrimary(), 0x26)) }
+    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+
+    // Verification card
+    col.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat(); setColor(tint(accent, 0x14)); setStroke(dp(1), tint(accent, 0x55))
+        }
+        addView(TextView(context).apply {
+            text = if (verified) "VERIFIED" else "NOT VERIFIED"
+            typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 12f; letterSpacing = 0.1f; setTextColor(accent)
+        })
+        addView(bodyText(
+            if (verified) "Downloaded and checked. It is signed with the same key as the installed app, so it will update in place and keep your settings."
+            else "Downloaded, but this Android version cannot check the signing key. Install only if you trust the source.",
+            13f, cOnVariant()).apply { setPadding(0, dp(4), 0, 0) })
+    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(18); bottomMargin = dp(4) })
+
+    val install = dialogButton("Install now", 0); val later = dialogButton("Later", 2)
+    val dialog = MaterialAlertDialogBuilder(this)
+        .setView(dialogShell(col, install to 1.3f, later to 1f)).create()
     install.setOnClickListener { dialog.dismiss(); onInstall() }
     later.setOnClickListener { dialog.dismiss() }
     dialog.show()
