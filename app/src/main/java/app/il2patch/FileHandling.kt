@@ -4,8 +4,10 @@ import android.content.Intent
 import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.R as MR
@@ -20,22 +22,7 @@ import java.io.OutputStream
 // Opening, closing, backing up and restoring the game files; metadata; saving copies and APKs.
 // These are extension functions of MainActivity: same code as before, moved out of the 3,000-line class.
 
-// ---------- FILES INFO card (Start, under Undo all) ----------
-// Exact layout, in order:
-//   Files Info: [No Files Loaded. if empty]
-//   Loaded libil2cpp.so  (bold)
-//   <bytes> bytes
-//   ELF ... / Not an ELF file...
-//   <blank> <blank>
-//   Loaded global-metadata.dat  (bold)
-//   Analysing done: <methods> methods, <suggestions> suggestions
-// Nothing else lives in this card — no raw log, no mode line.
-internal fun MainActivity.filesInfoLine(text: String, bold: Boolean): TextView =
-    tv(text, MR.style.TextAppearance_Material3_BodyLarge).apply {
-        typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else fontBody()
-        setTextColor(if (bold) cOnSurface().toInt() else cOnVariant().toInt())
-    }
-
+// ---------- FILES INFO card (Start, under Undo all): one outlined block per loaded file ----------
 internal fun MainActivity.isPackageName(n: String): Boolean { val l = n.lowercase(); return l.endsWith(".apk") || l.endsWith(".apks") || l.endsWith(".xapk") || l.endsWith(".apkm") }
 
 // APK loaded -> folder buttons off. Folder files loaded -> APK button off. "Close loaded files" switches route.
@@ -77,6 +64,26 @@ internal fun MainActivity.closeFiles() {
         }.setNegativeButton("Cancel", null).show()
 }
 
+/** One loaded file as a small outlined block: dot + name + tag on top, then label / value rows (value may carry its own colour). */
+private fun MainActivity.fileBlock(name: String, tag: String, dot: Int, rows: List<Triple<String, String, Int?>>, warn: String? = null): LinearLayout {
+    val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = outlineDrawable(14) }
+    b.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        addView(TextView(context).apply { text = "●"; textSize = 10f; setTextColor(dot) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
+        addView(TextView(context).apply { text = name; typeface = android.graphics.Typeface.create(fontMono(), android.graphics.Typeface.BOLD); textSize = 14f; setTextColor(cOnSurface()); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(TextView(context).apply { text = tag; typeface = fontTitle(); textSize = 10.5f; letterSpacing = 0.1f; setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) })
+    })
+    for ((k, v, color) in rows) b.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0)
+        addView(TextView(context).apply { text = k; textSize = 12.5f; typeface = fontBody(); setTextColor(cOnVariant()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.38f))
+        addView(TextView(context).apply { text = v; textSize = 13f; typeface = fontMono(); setTextColor(color ?: cOnSurface()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.62f))
+    })
+    if (warn != null) b.addView(TextView(this).apply {
+        text = "⚠  $warn"; textSize = 12f; typeface = fontBody(); setTextColor(cWarning()); setLineSpacing(0f, 1.1f); setPadding(0, dp(10), 0, 0)
+    })
+    return b
+}
+
 internal fun MainActivity.refreshFilesInfo() {
     updateImportButtons()
     if (!filesInfoBodyReady) return
@@ -85,25 +92,30 @@ internal fun MainActivity.refreshFilesInfo() {
     val hasMeta = st.metaFile != null
     filesInfoStatus.text = if (!hasLib && !hasMeta) "No Files Loaded." else ""
     filesInfoStatus.visibility = if (!hasLib && !hasMeta) View.VISIBLE else View.GONE
+    fun add(v: View) { filesInfoBody.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(10) }) }
     if (hasLib) {
         val label = (if (st.apkFile != null) (st.apkEntry ?: "libil2cpp.so") else st.srcName.ifEmpty { "libil2cpp.so" }).substringAfterLast('/') // file name only, no folders
-        filesInfoBody.addView(filesInfoLine("Loaded $label", true))
-        filesInfoBody.addView(filesInfoLine("File Size: %.2f MB".format(st.patcher!!.size() / 1048576.0), false))
         val e = st.elf
-        filesInfoBody.addView(filesInfoLine(if (e == null) "Not an ELF file (raw hex editing only)" else "ELF ${e.archName()}, ${e.segments.size} loadable segments", false))
-        if (e != null) {
+        val rows = ArrayList<Triple<String, String, Int?>>()
+        rows.add(Triple("Size", "%.2f MB".format(st.patcher!!.size() / 1048576.0), null))
+        if (e == null) rows.add(Triple("Format", "Not an ELF file (raw hex only)", cWarning()))
+        else {
             val abi = e.abiName()
-            filesInfoBody.addView(filesInfoLine("Architecture: " + (if (abi != null) "$abi (${e.archName()})" else e.archName()), false))
-            archNote(e)?.let { filesInfoBody.addView(filesInfoLine(it, false)) }
+            rows.add(Triple("Architecture", (abi ?: e.archName()) + if (abi != null) "  ·  ${e.archName()}" else "", if (e.isPatchableArch) cSuccess() else cError()))
+            rows.add(Triple("Segments", "${e.segments.size} loadable", null))
         }
+        add(fileBlock(label, "LIBRARY", if (e != null && e.isPatchableArch) cSuccess() else cWarning(), rows, e?.let { archNote(it) }))
     }
     if (hasMeta) {
-        if (hasLib) { repeat(2) { filesInfoBody.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(9)) }) } } // 2 spaces
-        filesInfoBody.addView(filesInfoLine("Loaded global-metadata.dat", true))
-        filesInfoBody.addView(filesInfoLine("File Size: %.2f MB".format((st.metaFile?.length() ?: 0L) / 1048576.0), false))
         val d = st.dump
-        if (d != null) filesInfoBody.addView(filesInfoLine("Analysing done: ${d.resolvedMethods} methods, ${st.suggestions.size} suggestions", false))
-        else filesInfoBody.addView(filesInfoLine("Analysing not run yet.", false))
+        val rows = ArrayList<Triple<String, String, Int?>>()
+        rows.add(Triple("Size", "%.2f MB".format((st.metaFile?.length() ?: 0L) / 1048576.0), null))
+        if (d != null) {
+            rows.add(Triple("Analysis", "Done", cSuccess()))
+            rows.add(Triple("Methods", "%,d".format(d.resolvedMethods), null))
+            rows.add(Triple("Suggestions", "%,d".format(st.suggestions.size), null))
+        } else rows.add(Triple("Analysis", "Not run yet", cOnVariant()))
+        add(fileBlock("global-metadata.dat", "METADATA", if (d != null) cSuccess() else cOnVariant(), rows))
     }
 }
 

@@ -103,7 +103,7 @@ internal fun MainActivity.startPage(): View {
     filesInfoBody = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     val filesInfoHeader = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        addView(title("Files Info:"))
+        addView(title("Loaded files"))
         addView(filesInfoStatus)
     }
     val infoCard = card(filesInfoHeader, filesInfoBody.top(8))
