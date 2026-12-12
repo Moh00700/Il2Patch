@@ -126,3 +126,9 @@ object AbiPick {
         return abi + mb + if (recommended) "  (recommended)" else ""
     }
 }
+
+/** "Ads • 12" / "All (0)" -> ("Ads", "12"). Items without a trailing count give (item, null). */
+internal fun splitCount(item: String): Pair<String, String?> {
+    val m = Regex("^(.*?)\\s*(?:•\\s*|\\()(\\d+)\\)?$").find(item.trim()) ?: return Pair(item, null)
+    return Pair(m.groupValues[1].ifBlank { item }, m.groupValues[2])
+}

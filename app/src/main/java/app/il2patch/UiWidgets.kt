@@ -166,30 +166,55 @@ internal fun MainActivity.styleSegButton(b: MaterialButton) {
     b.setPadding(dp(4), 0, dp(4), 0)
 }
 
-// Styled dropdown panel — NOT the stock PopupMenu (that was the pitch-black,
-// square, narrow menu in the screenshots). Bottom sheet, rounded 20dp, card-2
-// background (#303030, lighter than the page), selected row = lavender text + ✓.
-internal fun MainActivity.showDropdownDialog(titleText: String, items: List<String>, current: String, onPick: (String) -> Unit) {
+/** Outlined field look shared by the dropdowns, the search box and Search history: no fill, thin border, 14dp corners. */
+internal fun MainActivity.fieldBoxDrawable(): GradientDrawable = GradientDrawable().apply {
+    setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(14).toFloat()
+    setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
+}
+
+/** Small muted label: "GROUP", "CATEGORY" ... */
+internal fun MainActivity.fieldLabel(text: String): TextView = TextView(this).apply {
+    this.text = text.uppercase(); textSize = 11f; letterSpacing = 0.12f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(2), dp(12), 0, dp(6))
+}
+
+// Styled picker panel: a rounded sheet at the bottom with a grab handle, a title line, and one row per
+// option. Selected row = tinted with a check. Trailing counts ("Ads • 12") become small number pills.
+// Optional [clearLabel] adds a "clear" action under the list (used by Search history).
+internal fun MainActivity.showDropdownDialog(titleText: String, items: List<String>, current: String, clearLabel: String? = null, onClear: (() -> Unit)? = null, onPick: (String) -> Unit) {
     val dlg = android.app.Dialog(this)
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
-    col.background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), cBorder()) } // same black as Scan card, not gray
-    val titleV = TextView(this).apply { text = titleText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(16), dp(4), dp(16), dp(8)) }
-    col.addView(titleV)
+    val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(10), dp(10)) }
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(10)) }
+    col.background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(24).toFloat(); setStroke(dp(1), cBorder()) }
+    outer.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    col.addView(View(this).apply { background = GradientDrawable().apply { setColor(cBorder()); cornerRadius = dp(2).toFloat() } },
+        LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
+    val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(8)) }
+    head.addView(TextView(this).apply { text = titleText.uppercase(); textSize = 11f; letterSpacing = 0.12f; typeface = fontTitle(); setTextColor(cPrimary()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    head.addView(TextView(this).apply { text = "${items.size} options"; textSize = 11f; typeface = fontMono(); setTextColor(cOnVariant()) })
+    col.addView(head)
     val scroll = android.widget.ScrollView(this)
     val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     items.forEach { item ->
         val isSel = categoryNameOf(item) == categoryNameOf(current) || item == current
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
-        if (isSel) row.background = GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(12).toFloat() }
-        val tv = TextView(this).apply { text = item; textSize = 15f; typeface = fontBodyMedium(); setTextColor(if (isSel) cPrimary() else cOnSurface()) }
-        val check = TextView(this).apply { text = if (isSel) "✓" else ""; textSize = 16f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
-        row.addView(tv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); row.addView(check)
+        val (name, count) = splitCount(item)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), 0); minimumHeight = dp(50) }
+        if (isSel) row.background = GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(14).toFloat() }
+        row.addView(TextView(this).apply { text = "●"; textSize = 8f; setTextColor(if (isSel) cPrimary() else cBorder()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(12) })
+        row.addView(TextView(this).apply { text = name; textSize = 15f; typeface = fontBodyMedium(); setTextColor(if (isSel) cPrimary() else cOnSurface()); maxLines = 2 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (count != null) row.addView(TextView(this).apply {
+            text = count; textSize = 12f; typeface = fontMono(); setTextColor(if (isSel) cPrimary() else cOnVariant()); setPadding(dp(9), dp(2), dp(9), dp(2))
+            background = GradientDrawable().apply { setColor(if (isNight()) 0x22FFFFFF else 0x14000000); cornerRadius = dp(10).toFloat() }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
+        if (isSel) row.addView(TextView(this).apply { text = "✓"; textSize = 16f; typeface = fontTitle(); setTextColor(cPrimary()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) })
         row.setOnClickListener { dlg.dismiss(); onPick(item) }
-        listCol.addView(row)
+        listCol.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(2) })
     }
     scroll.addView(listCol)
-    col.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, minOf(items.size * dp(52), (resources.displayMetrics.heightPixels * 0.6f).toInt())))
-    dlg.setContentView(col)
+    col.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, minOf(items.size * dp(52), (resources.displayMetrics.heightPixels * 0.55f).toInt())))
+    if (clearLabel != null && onClear != null) {
+        col.addView(btn(clearLabel, 2) { dlg.dismiss(); onClear() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+    }
+    dlg.setContentView(outer)
     dlg.window?.let { w ->
         w.setBackgroundDrawableResource(android.R.color.transparent)
         w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -198,30 +223,24 @@ internal fun MainActivity.showDropdownDialog(titleText: String, items: List<Stri
     dlg.show()
 }
 
-// One dropdown, EXACTLY like the demo: lavender caps label above, dark pill field
-// (#3D3D3D, 56dp, bold white text, lavender chevron), grey helper line below.
-// Tapping opens the styled dropdown panel (showDropdownDialog) — no stock PopupMenu, no AutoComplete filtering bug.
+// One dropdown: small lavender caps label, an outlined field (value + chevron), optional grey helper line.
+// Tapping opens the styled picker panel (showDropdownDialog).
 internal fun MainActivity.dropdownField(labelText: String, helperText: String, initial: String, getItems: () -> List<String>, onPick: (String) -> Unit, onValue: (TextView) -> Unit, onHelper: ((TextView) -> Unit)? = null, onOpen: (() -> Unit)? = null, showHelper: Boolean = true): View {
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    val lab = TextView(this).apply { text = labelText.uppercase(); textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
-    col.addView(lab)
-    val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
-    pill.background = GradientDrawable().apply { setColor(if (isNight()) 0xFF404040.toInt() else cCardBg2()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder()) } // lighter than card, visible border — not black
-    pill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56))
-    val value = TextView(this).apply { text = initial; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
-    val chev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
+    col.addView(fieldLabel(labelText))
+    val pill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(14), 0) }
+    pill.background = fieldBoxDrawable()
+    pill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(52))
+    val value = TextView(this).apply { text = initial; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+    val chev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, dp(4)) }
     pill.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); pill.addView(chev)
     pill.setOnClickListener {
         if (onOpen != null) onOpen()
         else showDropdownDialog(labelText, getItems(), value.text.toString()) { picked -> value.text = picked; onPick(picked) }
     }
     col.addView(pill)
-    // Group / Category have no helper line anymore (the "All groups — ..." /
-    // "N categories in this group • ..." texts are gone). Filter never had one.
-    // When showHelper is false the helper TextView is not created at all, so
-    // refreshCatChipLabels' guarded helper writes simply do nothing.
     if (showHelper) {
-        val helper = TextView(this).apply { text = helperText; textSize = 12f; typeface = fontBody(); setTextColor(cOnVariant()); setPadding(0, dp(4), 0, dp(4)) }
+        val helper = TextView(this).apply { text = helperText; textSize = 12f; typeface = fontBody(); setTextColor(cOnVariant()); setPadding(dp(2), dp(4), 0, dp(4)) }
         col.addView(helper)
         onHelper?.invoke(helper)
     }

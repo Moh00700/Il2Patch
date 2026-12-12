@@ -87,21 +87,42 @@ internal fun MainActivity.showMultiCategoryDialog() {
     val dlg = android.app.Dialog(this)
     val chosen = (if (showFavsOnly) emptySet() else selectedCats.filter { it in groupCats() }).toMutableSet()
     var favs = showFavsOnly
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(12)) }
-    col.background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), cBorder()) }
-    col.addView(TextView(this).apply { text = "CATEGORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(16), dp(4), dp(16), dp(8)) })
+    val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(10), dp(10)) }
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(12)) }
+    col.background = GradientDrawable().apply { setColor(cCardBg()); cornerRadius = dp(24).toFloat(); setStroke(dp(1), cBorder()) }
+    outer.addView(col, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    col.addView(View(this).apply { background = GradientDrawable().apply { setColor(cBorder()); cornerRadius = dp(2).toFloat() } },
+        LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
+    val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(8)) }
+    head.addView(TextView(this).apply { text = "CATEGORY"; textSize = 11f; letterSpacing = 0.12f; typeface = fontTitle(); setTextColor(cPrimary()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    head.addView(TextView(this).apply { text = "tick one or several"; textSize = 11f; typeface = fontMono(); setTextColor(cOnVariant()) })
+    col.addView(head)
     val scroll = android.widget.ScrollView(this)
     val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     val rows = ArrayList<() -> Unit>()
     fun addRow(label: String, isSel: () -> Boolean, onTap: () -> Unit) {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
-        val box = TextView(this).apply { textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, 0, dp(12), 0) }
-        val tv = TextView(this).apply { text = label; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
-        fun paint() { box.text = if (isSel()) "☑" else "☐"; row.background = if (isSel()) GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(12).toFloat() } else null; tv.setTextColor(if (isSel()) cPrimary() else cOnSurface()) }
+        val (name, count) = splitCount(label)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), 0); minimumHeight = dp(50) }
+        val box = TextView(this).apply { textSize = 13f; typeface = fontTitle(); gravity = Gravity.CENTER }
+        val tv = TextView(this).apply { text = name; textSize = 15f; typeface = fontBodyMedium(); maxLines = 2 }
+        val cnt = TextView(this).apply { textSize = 12f; typeface = fontMono(); setPadding(dp(9), dp(2), dp(9), dp(2)) }
+        fun paint() {
+            val sel = isSel()
+            box.text = if (sel) "✓" else ""
+            box.setTextColor(primaryText())
+            box.background = if (sel) GradientDrawable().apply { setColor(primaryFill()); cornerRadius = dp(7).toFloat() }
+                else GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(7).toFloat(); setStroke(dp(2), if (isNight()) 0xFF6A6A6A.toInt() else cBorder()) }
+            tv.setTextColor(if (sel) cPrimary() else cOnSurface())
+            cnt.setTextColor(if (sel) cPrimary() else cOnVariant())
+            cnt.background = GradientDrawable().apply { setColor(if (isNight()) 0x22FFFFFF else 0x14000000); cornerRadius = dp(10).toFloat() }
+            row.background = if (sel) GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(14).toFloat() } else null
+        }
         paint(); rows.add(::paint)
-        row.addView(box); row.addView(tv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        row.addView(box, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
+        row.addView(tv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (count != null) { cnt.text = count; row.addView(cnt, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) }) }
         row.setOnClickListener { onTap(); rows.forEach { it() } }
-        listCol.addView(row)
+        listCol.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(2) })
     }
     addRow("⭐ Favorites", { favs }, { favs = !favs; if (favs) chosen.clear() })
     groupCats().forEach { c ->
@@ -119,7 +140,7 @@ internal fun MainActivity.showMultiCategoryDialog() {
         else { selectedCats.clear(); selectedCats.addAll(if (chosen.isEmpty()) groupCats() else chosen) } // nothing ticked = show all, never an empty list
         selectedCategoryDisplay = categoryDisplay(); sugLimit = 25; renderSuggestions()
     }.top(8))
-    dlg.setContentView(col)
+    dlg.setContentView(outer)
     dlg.window?.let { w -> w.setBackgroundDrawableResource(android.R.color.transparent); w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT); w.setGravity(Gravity.BOTTOM) }
     dlg.show()
 }
@@ -212,17 +233,18 @@ internal fun MainActivity.findPage(): ScrollView {
     // Search history as a pill dropdown (demo: "🕘 Search history ⌄") — now with
     // its own "SEARCH HISTORY" label above the pill, same lavender caps style
     // as Group / Category / Filter, so it reads as a fourth dropdown, not a stray button.
-    val historyLabel = TextView(this).apply { text = "SEARCH HISTORY"; textSize = 11f; letterSpacing = 0.15f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(0, dp(12), 0, dp(6)) }
-    val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
-    historyPill.background = GradientDrawable().apply { setColor(if (isNight()) 0xFF404040.toInt() else cCardBg2()); cornerRadius = dp(28).toFloat(); setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder()) }
-    historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(8) } // sits right under the search box, same height
-    val historyPillLabel = TextView(this).apply { text = "Search history"; textSize = 14f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
-    val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, 0) }
+    val historyPill = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(14), 0) }
+    historyPill.background = fieldBoxDrawable()
+    historyPill.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(52)).apply { topMargin = dp(8) } // sits right under the search box, same height
+    val historyPillLabel = TextView(this).apply { text = "🕘  Search history"; textSize = 15f; typeface = fontBodyMedium(); setTextColor(cOnSurface()) }
+    val historyChev = TextView(this).apply { text = "⌄"; textSize = 18f; typeface = fontTitle(); setTextColor(cPrimary()); setPadding(dp(8), 0, 0, dp(4)) }
     historyPill.addView(historyPillLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); historyPill.addView(historyChev)
     historyPill.setOnClickListener {
         val h = (prefs.getString("search_history", "") ?: "").split("|||").filter { it.isNotEmpty() }
         if (h.isEmpty()) toast("No searches yet")
-        else MaterialAlertDialogBuilder(this).setTitle("Recent searches").setItems(h.toTypedArray()) { _, i -> filterField.text = h[i]; sugLimit = 25; renderSuggestions() }.setNegativeButton("Clear") { _, _ -> prefs.edit().remove("search_history").apply(); toast("Search history cleared") }.show()
+        else showDropdownDialog("Recent searches", h, "", "Clear history", { prefs.edit().remove("search_history").apply(); toast("Search history cleared") }) { picked ->
+            filterField.text = picked; sugLimit = 25; renderSuggestions()
+        }
     }
     val filtersCard = card(groupView, categoryView, filterView)
     showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
@@ -230,10 +252,10 @@ internal fun MainActivity.findPage(): ScrollView {
     // the old "SEARCH SUGGESTIONS" label — no helper text under the box anymore,
     // so the box sits straight above "Showing N of M". Field helper = null.
     filterField = newField("Search suggestions...", 1, false, null)
-    // Same look as the Search history / Group pills: rounded 28dp, same fill and border.
+    // Same look as the Search history / Group fields: outlined, 14dp corners, no fill.
     filterField.layout.apply {
-        setBoxCornerRadii(dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat())
-        boxBackgroundColor = if (isNight()) 0xFF404040.toInt() else cCardBg2()
+        setBoxCornerRadii(dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat())
+        boxBackgroundColor = android.graphics.Color.TRANSPARENT
         setBoxStrokeColor(if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
     }
     sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

@@ -117,4 +117,12 @@ class DocParsersTest {
         assertTrue(AbiPick.describe("x86").contains("Cannot be patched"))
         assertEquals("1.0 MB", AbiPick.sizeText(1048576)); assertEquals("", AbiPick.sizeText(-1))
     }
+
+    @Test fun splitCountFromPickerItems() {
+        assertEquals(Pair("Ads", "12"), splitCount("Ads • 12"))
+        assertEquals(Pair("All", "0"), splitCount("All (0)"))
+        assertEquals(Pair("Patched", "3"), splitCount("Patched (3)"))
+        assertEquals(Pair("⭐ Favorites", null), splitCount("⭐ Favorites"))
+        assertEquals(Pair("Unlocks & Timers", null), splitCount("Unlocks & Timers"))
+    }
 }
