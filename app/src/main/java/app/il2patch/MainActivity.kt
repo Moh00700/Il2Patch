@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
     // (catGroup removed — Find chips are plain buttons now, selection lives in selectedCats)
     internal val cats = listOf(
         "Resources", "Ads", "Premium", "Unlocks", "Timers", "Tutorial", "Achievements", "God Mode", "Damage",
-        "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars"
+        "Stats", "Weapons", "Movement", "Enemy", "Map", "Save", "Shop", "Daily", "Settings", "Vehicle", "Bars", "Integrity"
     )
     internal lateinit var filterField: Field
     internal lateinit var sugList: LinearLayout
@@ -117,13 +117,16 @@ class MainActivity : AppCompatActivity() {
     internal var backupFile: File? = null // 1. auto-backup of the pristine file
     internal var lastPatch: HistEntry? = null // 8. last patch, for Compare
     internal var showFavsOnly = false // 5. Favorites filter
+    internal var findSortMode = 0 // 0 = by category (default), 1 = best match first, 2 = name A-Z, 3 = address
+    internal lateinit var sortDropdownValue: TextView
+    internal val sortDropdownValueReady: Boolean get() = ::sortDropdownValue.isInitialized
     internal var findFilterMode = 0 // Phase 3: 0=All, 1=Patched, 2=Unpatched
     internal var selectedGroup = "All"
     internal val chipGroups = mapOf(
         "Money" to listOf("Resources", "Shop", "Daily", "Premium"),
         "Gameplay" to listOf("God Mode", "Damage", "Stats", "Weapons", "Movement", "Enemy", "Vehicle", "Map", "Bars"),
         "Annoyances" to listOf("Ads", "Tutorial", "Achievements"),
-        "System" to listOf("Save", "Settings")
+        "System" to listOf("Save", "Settings", "Integrity")
     )
     internal val selectedKeys = LinkedHashSet<String>() // 9. batch selection in Find
     internal val expandedGroups = HashSet<String>() // Find: folded runs of similar cards that the user opened

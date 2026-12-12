@@ -67,7 +67,8 @@ object Hints {
         "Daily"        to CatInfo("📅", 0xFFC2185B.toInt(), "Daily / Quest / Reward — can claim"),
         "Settings"     to CatInfo("⚙️", 0xFF607D8B.toInt(), "Debug / Cheat / Config — bool only, can crash"),
         "Vehicle"      to CatInfo("🚗", 0xFF4E6E8E.toInt(), "Car / Pet / Mount / Building — max stat"),
-        "Bars"         to CatInfo("🟢", 0xFF009688.toInt(), "Energy / Stamina / Mana / Shield — always full")
+        "Bars"         to CatInfo("🟢", 0xFF009688.toInt(), "Energy / Stamina / Mana / Shield — always full"),
+        "Integrity"    to CatInfo("🛡️", 0xFF5C6BC0.toInt(), "Root / tamper / signature checks — makes the game stop complaining about a patched copy")
     )
 
     fun emojiFor(cat: String): String = CATEGORIES[cat]?.emoji ?: "🔹"
@@ -79,7 +80,9 @@ object Hints {
     private val CURRENCY = setOf(
         "gem", "gems", "coin", "coins", "cash", "gold", "diamond", "diamonds", "money", "credit", "credits",
         "crystal", "crystals", "ticket", "tickets", "resource", "resources", "currency",
-        "currencies", "wallet", "life", "lives", "heart", "hearts", "ruby", "rubies", "jewel", "jewels", "bucks"
+        "currencies", "wallet", "life", "lives", "heart", "hearts", "ruby", "rubies", "jewel", "jewels", "bucks",
+        "booster", "boosters", "powerup", "powerups", "shard", "shards", "orb", "orbs", "souls", "essence",
+        "elixir", "potion", "potions"
     )
     private val ADS = setOf(
         "ad", "ads", "advert", "adverts", "advertisement", "advertisements", "advertising", "interstitial",
@@ -114,6 +117,16 @@ object Hints {
         "damage", "hurt"
     )
     private val HEALTH_WORDS = setOf("health", "hp")
+    private val REVIVE = setOf("revive", "revives", "respawn", "respawns", "resurrect", "secondchance")
+    // Anti-tamper / environment checks: the answer that makes the game relax is FALSE ("not rooted").
+    private val INTEGRITY_BAD = setOf(
+        "root", "rooted", "rooting", "jailbreak", "jailbroken", "tamper", "tampered", "tampering", "emulator",
+        "emulated", "debugger", "frida", "xposed", "magisk", "hooked", "modified", "pirated", "piracy",
+        "cracked", "hacked", "hack", "hacker", "cheater", "cheating"
+    )
+    // Integrity checks where TRUE is the good answer ("signature is valid").
+    private val INTEGRITY_GOOD = setOf("signature", "genuine", "integrity", "authentic", "legit", "legitimate")
+    private val INTEGRITY_FAIL = setOf("invalid", "fail", "failed", "failure", "mismatch", "mismatched", "bad")
     private val DAMAGE_DEALT = setOf("damage", "attack", "atk", "power", "multiplier")
 
     private val STATS = setOf(
@@ -227,7 +240,8 @@ object Hints {
         val first = if (mt.isEmpty()) "" else mt[0]
         val op = when (first) {
             "get" -> GET
-            "is", "has", "can", "should", "need", "needs", "are", "was", "did", "check", "contains", "enough" -> CHECK
+            "is", "has", "can", "should", "need", "needs", "are", "was", "did", "check", "contains", "enough",
+            "validate", "verify", "detect" -> CHECK
             "set" -> SET
             "add", "earn", "give", "grant", "reward", "increase", "gain", "collect", "receive", "increment" -> ADD
             "spend", "consume", "remove", "use", "deduct", "pay", "decrease", "subtract", "buy", "purchase",
@@ -349,14 +363,32 @@ object Hints {
         }
         // ❤️ God Mode
         run {
-            val mHit = mt.any { it in GODMODE }
+            val reviveHit = mt.any { it in REVIVE }
+            val mHit = mt.any { it in GODMODE } || reviveHit
             val cHit = ct.any { it in GODMODE }
             if (mHit || (cHit && (op == SPEND || op == CHECK || op == GET))) {
                 val score = (if (mHit) 4 else 2) + (if (r.paramTypes.isEmpty()) 1 else 0)
                 val healthHit = mt.any { it in HEALTH_WORDS } || ct.any { it in HEALTH_WORDS }
                 when {
+                    reviveHit && op == CHECK && kind == "bool" -> make("God Mode", "bool", if (negative) "false" else "true", "Can revive / respawn check: true.", score + 2)
+                    reviveHit && op == GET && numeric -> make("God Mode", kind, bigValue(r.ret, kind), "Getter: revives / respawns left; always plenty.", score + 2)
                     op == CHECK && kind == "bool" -> make("God Mode", "bool", if (negative) "false" else "true", "Dead / down / game-over check.", score + 1)
                     op == GET && numeric && healthHit -> make("God Mode", kind, bigValue(r.ret, kind), "Getter: health / HP; always full.", score + 2)
+                }
+            }
+        }
+        // 🛡️ Integrity — root / tamper / signature checks (a patched copy can trip these)
+        run {
+            val bad = mt.any { it in INTEGRITY_BAD }
+            val good = mt.any { it in INTEGRITY_GOOD }
+            val classBad = ct.any { it in INTEGRITY_BAD } || ct.any { it in INTEGRITY_GOOD }
+            if (op == CHECK && kind == "bool" && (bad || good || classBad)) {
+                val score = (if (bad || good) 5 else 2) + (if (r.paramTypes.isEmpty()) 1 else 0)
+                val failing = mt.any { it in INTEGRITY_FAIL }
+                when {
+                    bad -> make("Integrity", "bool", if (mt.any { it == "not" || it == "no" || it == "clean" }) "true" else "false", "Root / tamper / emulator check: false means nothing was detected.", score)
+                    good -> make("Integrity", "bool", if (failing) "false" else "true", "Signature / integrity check: true means it passes.", score)
+                    else -> make("Integrity", "bool", if (ct.any { it in INTEGRITY_GOOD }) "true" else "false", "Anti-tamper check in this class; verify what true means.", score)
                 }
             }
         }

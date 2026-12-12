@@ -103,7 +103,7 @@ returns int  Getter: the game reads...
 |---|---|
 | **Analyse** | Scans the game's own classes and methods. Unity and .NET library code is skipped. Takes 10-60 seconds on big games. |
 | **Technical details** | A summary of what was found: metadata version, assemblies, type table. Problems are marked in colour. **Copy report** copies it, with your app and Android version, for a bug report. |
-| **Group / Category / Filter** | Narrow the list. Category lets you tick several. Filter: All / Patched / New. |
+| **Group / Category / Filter / Sort** | Narrow the list. Category lets you tick several. Filter: All / Patched / New. Sort: By category, Best match first, Name A–Z or Address. |
 | **Search suggestions** | Matches class, method, RVA, category and return type. Search history is kept. |
 | **Apply fix** | Patches right now. A Snackbar offers **Undo** for a few seconds. |
 | **Edit** | Fills the Patch tab with this function so you can change the value first. |
@@ -150,7 +150,7 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 
 ---
 
-## 📚 All 20 Categories Explained
+## 📚 All 21 Categories Explained
 
 | # | Category | Colour | What it finds | Example patch |
 |---|---|---|---|---|
@@ -174,6 +174,7 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 | 18 | ⚙️ **Settings** | Grey | Debug, Cheat, Config, FPS | `IsDebug() → true` ⚠️ *Debug flags can crash* |
 | 19 | 🚗 **Vehicle** | Slate | Car, Pet, Mount, Building, Farm | `GetVehicleSpeed() → 999999` |
 | 20 | 🟢 **Bars** | Mint | Energy, Stamina, Mana, Shield, Hunger | `GetEnergy() → 999999` |
+| 21 | 🛡️ **Integrity** | Indigo | Root, emulator, debugger, tamper and signature checks | `IsRooted() → false`, `IsSignatureValid() → true` ⚠️ *Patched copies can trip these checks* |
 
 ---
 
@@ -230,7 +231,7 @@ app/src/main/java/app/il2patch/
 ├── UiModels.kt       # Small shared classes
 ├── SmartProfile.kt   # Name-based patch matching and search query
 ├── TechReport.kt     # Parses the technical details report
-├── Hints.kt          # Name-based suggestions, 20 categories
+├── Hints.kt          # Name-based suggestions, 21 categories
 ├── Asm.kt            # ARM64/ARM32 assembler
 ├── Il2CppDump.kt     # Reads global-metadata.dat + libil2cpp.so, ELF parsing
 ├── Patcher.kt        # Reads/writes the working copy, journal for Undo

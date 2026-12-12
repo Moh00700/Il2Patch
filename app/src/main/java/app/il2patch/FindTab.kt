@@ -47,6 +47,7 @@ internal fun MainActivity.whyText(s: Suggestion): String {
         "Shop" -> "controls shop prices / buying"
         "Daily" -> "controls daily rewards"
         "Settings" -> "controls a game setting — can affect checks"
+        "Integrity" -> "controls a root / tamper / signature check"
         else -> "controls " + s.category.lowercase()
     }
     return when (tier) {
@@ -231,6 +232,11 @@ internal fun MainActivity.findPage(): ScrollView {
             sugLimit = 25; renderSuggestions()
         },
         { v -> filterDropdownValue = v }, showHelper = false)
+    val sortNames = listOf("By category", "Best match first", "Name A–Z", "Address")
+    val sortView = dropdownField("Sort", "", sortNames[findSortMode.coerceIn(0, 3)],
+        { sortNames },
+        { picked -> findSortMode = sortNames.indexOf(picked).coerceAtLeast(0); sugLimit = 25; renderSuggestions() },
+        { v -> sortDropdownValue = v }, showHelper = false)
     // Search history as a pill dropdown (demo: "🕘 Search history ⌄") — now with
     // its own "SEARCH HISTORY" label above the pill, same lavender caps style
     // as Group / Category / Filter, so it reads as a fourth dropdown, not a stray button.
@@ -247,7 +253,7 @@ internal fun MainActivity.findPage(): ScrollView {
             filterField.text = picked; sugLimit = 25; renderSuggestions()
         }
     }
-    val filtersCard = card(groupView, categoryView, filterView)
+    val filtersCard = card(groupView, categoryView, filterView, sortView)
     showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
     // Search box: the explanation now lives ABOVE the box as its label, replacing
     // the old "SEARCH SUGGESTIONS" label — no helper text under the box anymore,
@@ -570,7 +576,14 @@ internal fun MainActivity.filteredSuggestions(cat: String? = null, favs: Set<Str
             }) &&
             (findFilterMode == 0 || (findFilterMode == 1 && (sugKey(it) in patchedKeys || it.rva in patchedRvas)) || (findFilterMode == 2 && sugKey(it) !in patchedKeys && it.rva !in patchedRvas))
     }.distinctBy { it.rva } // safety net: even if a stale list ever contains a dup RVA, render it once
-        .sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
+        .let { l ->
+            when (findSortMode) {
+                1 -> l.sortedWith(compareBy<Suggestion>({ isUiClass(it) }, { -it.score }, { it.cls + "." + it.method }))
+                2 -> l.sortedWith(compareBy({ it.method.lowercase() }, { it.cls }))
+                3 -> l.sortedBy { it.rva }
+                else -> l.sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
+            }
+        }
 }
 
 internal fun MainActivity.quickApply(s: Suggestion, done: () -> Unit) {
