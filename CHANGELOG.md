@@ -1,7 +1,11 @@
 ## Il2Patch — What's NEW
 
-- Start: the loaded-files card shows each file as its own block with size, architecture and segments.
+- NEW: Undo all now asks for confirmation before reverting everything.
   
-- Start: the metadata block shows analysis status with method and suggestion counts.
+- FIX: Cloud backup and phone-to-phone transfer no longer copy large work files.
   
-- Start: architecture is green when patchable and red when not, and warnings sit inside the block.
+- NEW: Screen readers can now read the select tick, favorite star and logo.
+  
+- FIX: Favorite star now has a larger tap area.
+  
+- FIX: Update installs now share only the downloaded update file.
