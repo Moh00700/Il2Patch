@@ -264,6 +264,10 @@ class MainActivity : AppCompatActivity() {
         val helperView: TextView? = helper?.let { hint(it) }
         init {
             layout.hint = hintText
+            // Same look as the Find fields: outlined, 14dp corners, no fill.
+            layout.setBoxCornerRadii(dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat())
+            layout.boxBackgroundColor = android.graphics.Color.TRANSPARENT
+            layout.setBoxStrokeColor(if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
             edit.setTextColor(cOnSurface().toInt()) // typed text: light gray in dark mode
             layout.setHintTextColor(android.content.res.ColorStateList.valueOf(cOnVariant().toInt()))
             if (mono) edit.typeface = fontMono() else edit.typeface = fontBody()

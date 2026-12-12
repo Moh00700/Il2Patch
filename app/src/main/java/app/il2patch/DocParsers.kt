@@ -20,6 +20,8 @@ object ChangelogDoc {
         for (line in raw.lines()) {
             val l = line.trim()
             if (l.isEmpty()) continue
+            // GitHub adds "**Full Changelog**: <compare url>" to release notes; the dialog has its own button for that.
+            if (l.replace("*", "").trim().startsWith("Full Changelog", ignoreCase = true)) continue
             if (l.startsWith("## ")) {
                 if (stopAtEarlier && l.contains("Earlier", ignoreCase = true)) break
                 flush(); title = l.removePrefix("## ").trim(); continue

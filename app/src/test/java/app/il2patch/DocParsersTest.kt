@@ -125,4 +125,10 @@ class DocParsersTest {
         assertEquals(Pair("⭐ Favorites", null), splitCount("⭐ Favorites"))
         assertEquals(Pair("Unlocks & Timers", null), splitCount("Unlocks & Timers"))
     }
+
+    @Test fun githubFullChangelogLineIsDropped() {
+        val s = ChangelogDoc.parse("- NEW: a\n\n**Full Changelog**: https://github.com/x/y/compare/v1...v2\n")
+        assertEquals(1, ChangelogDoc.itemCount(s))
+        assertTrue(s.flatMap { it.items }.none { it.text.contains("github.com") })
+    }
 }
