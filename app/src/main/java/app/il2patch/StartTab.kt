@@ -244,6 +244,7 @@ internal fun MainActivity.doAnalyze() {
     // existed with 0 callers — now it actually runs for Analyse + Build APK.
     PatchService.start(this, PatchService.JOB_ANALYZE, "Analysing game...")
     cancelAnalyze = false; cancelAnalyzeBtn.visibility = View.VISIBLE
+    if (analyzeBarReady) analyzeBar.visibility = View.VISIBLE
     bg {
         try {
         st.dump?.close(); st.dump = null; st.suggestions = emptyList(); ui { renderSuggestions() }
@@ -256,7 +257,7 @@ internal fun MainActivity.doAnalyze() {
         var an: Il2CppAnalyzer? = null
         try {
             an = Il2CppAnalyzer(mf, work)
-            an.analyze { if (cancelAnalyze) throw AnalyzeCancelled(); setStatus(it) }
+            an.analyze { if (cancelAnalyze) throw AnalyzeCancelled(); setStatus(it); ui { if (analyzing) sumText.text = it } }
             // Second layer: if the analyzer swallowed the throw, this still cancels —
             // results are discarded before they can ever reach st.suggestions.
             if (cancelAnalyze) throw AnalyzeCancelled()
@@ -278,6 +279,6 @@ internal fun MainActivity.doAnalyze() {
             st.dumpReport = rep; setStatus("Analysing failed"); log(rep); an?.close()
             ui { sumText.text = "Analysing failed. Details below."; showTech(rep); techBox.visibility = View.VISIBLE }
         }
-        } finally { analyzing = false; PatchService.stop(this); ui { if (cancelAnalyzeBtnReady) cancelAnalyzeBtn.visibility = View.GONE } }
+        } finally { analyzing = false; PatchService.stop(this); ui { if (cancelAnalyzeBtnReady) cancelAnalyzeBtn.visibility = View.GONE; if (analyzeBarReady) analyzeBar.visibility = View.GONE } }
     }
 }

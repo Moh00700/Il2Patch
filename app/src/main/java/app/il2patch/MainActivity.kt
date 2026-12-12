@@ -144,6 +144,11 @@ class MainActivity : AppCompatActivity() {
 
     @Volatile internal var cancelAnalyze = false // 3. Cancel Analyze flag — checked on every analyzer progress callback
 
+    internal lateinit var analyzeBar: com.google.android.material.progressindicator.LinearProgressIndicator // Find: moving bar while Analyse runs
+    internal val analyzeBarReady: Boolean get() = ::analyzeBar.isInitialized
+    // Search text per suggestion, built once per Analyse result instead of on every keystroke.
+    internal var hayList: List<Suggestion>? = null
+    internal val hayMap = java.util.IdentityHashMap<Suggestion, String>()
     internal lateinit var cancelAnalyzeBtn: MaterialButton // 3. Find: Cancel button, only visible while analyzing
     internal var pendingProfileExport: String? = null // 4. profile name waiting for the save-file picker
     internal val presets = listOf(

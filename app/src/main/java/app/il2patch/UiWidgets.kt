@@ -91,7 +91,7 @@ internal fun MainActivity.compactBtn(text: String, kind: Int = 2, f: () -> Unit)
     else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
     b.text = text; b.isAllCaps = false
     b.typeface = fontBodyMedium(); b.textSize = 12.5f
-    b.cornerRadius = dp(10); b.minimumHeight = dp(32); b.minimumWidth = 0
+    b.cornerRadius = dp(10); b.minimumHeight = dp(40); b.minimumWidth = 0 // 40dp: easier to hit than the old 32dp
     b.setPadding(dp(6), 0, dp(6), 0)
     b.insetTop = 0; b.insetBottom = 0
     b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
@@ -299,6 +299,12 @@ internal fun MainActivity.page(vararg views: View) = ScrollView(this).apply {
         orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(72)) // 72dp bottom: just clears the floating nav (~64dp) + a small gap — was 96dp, left a big empty strip at the bottom of every tab
     }
     views.forEach { col.addView(it) }; addView(col); clipToPadding = false
+    // Wide screens (tablets, landscape): keep the content in a centred column about 640dp wide
+    // instead of stretching cards and buttons edge to edge. Phones in portrait keep the 20dp sides.
+    addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+        val side = maxOf(dp(20), ((r - l) - dp(640)) / 2)
+        if (col.paddingLeft != side) col.post { col.setPadding(side, col.paddingTop, side, col.paddingBottom) }
+    }
 }
 
 internal fun MainActivity.section(vararg views: View) = LinearLayout(this).apply {

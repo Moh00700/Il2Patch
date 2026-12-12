@@ -208,10 +208,14 @@ internal fun MainActivity.findPage(): ScrollView {
         techBtn?.text = if (techBox.visibility == View.VISIBLE) "Hide technical details" else "Show technical details"
     }
     techDetailsBtn = techBtn!!
+    analyzeBar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
+        isIndeterminate = true; visibility = View.GONE
+        setIndicatorColor(primaryFill()); trackColor = cBorder(); trackThickness = dp(6); trackCornerRadius = dp(3)
+    }
     val run = card(
         title("Analyse"),
         subtitle("Finds the methods that control gems, coins, ads, premium and more. Names are hints — always test in-game."),
-        row(btn("Analyse", 0) { doAnalyze() }, cancelAnalyzeBtn).top(12), sumText.top(12),
+        row(btn("Analyse", 0) { doAnalyze() }, cancelAnalyzeBtn).top(12), analyzeBar.top(12), sumText.top(10),
         techBtn!!.top(8), techBox.top(8))
     // GROUP / CATEGORY / FILTER are DROPDOWNS in ONE card, identical to the live demo.
     selectedCats.clear(); selectedCats.addAll(groupCats()) // default: all categories of the group
@@ -564,24 +568,27 @@ internal fun MainActivity.filteredSuggestions(cat: String? = null, favs: Set<Str
     // Defensive: empty selectedCats (e.g. render fired mid-rebuild) must NOT
     // filter everything out — chips default to all-checked, so empty means "all".
     val activeCats = if (selectedCats.isEmpty()) cats.toSet() else selectedCats
+    if (hayList !== st.suggestions) { hayMap.clear(); hayList = st.suggestions }
     return st.suggestions.filter {
         (it.ret != "void") && // void functions are never suggested, anywhere
             (ignoreCats || (if (cat == null) it.category in activeCats else it.category == cat)) &&
             (showFavsOnly.not() || sugKey(it) in favs) &&
             (q.isEmpty() || run {
                 val rvaHex = "%X".format(it.rva).lowercase()
-                val hay = (it.cls + "." + it.method + " " + it.category + " " + it.kind + " " + it.value + " " + it.ret + " " +
-                    whyText(it) + " " + (it.note ?: "")).lowercase()
+                val hay = hayMap.getOrPut(it) {
+                    (it.cls + "." + it.method + " " + it.category + " " + it.kind + " " + it.value + " " + it.ret + " " +
+                        whyText(it) + " " + (it.note ?: "")).lowercase()
+                }
                 query.matches(hay, rvaHex)
             }) &&
             (findFilterMode == 0 || (findFilterMode == 1 && (sugKey(it) in patchedKeys || it.rva in patchedRvas)) || (findFilterMode == 2 && sugKey(it) !in patchedKeys && it.rva !in patchedRvas))
     }.distinctBy { it.rva } // safety net: even if a stale list ever contains a dup RVA, render it once
         .let { l ->
             when (findSortMode) {
-                1 -> l.sortedWith(compareBy<Suggestion>({ isUiClass(it) }, { -it.score }, { it.cls + "." + it.method }))
+                1 -> l.sortedWith(compareBy<Suggestion>({ isUiClass(it) }, { -it.score }, { it.cls }, { it.method }))
                 2 -> l.sortedWith(compareBy({ it.method.lowercase() }, { it.cls }))
                 3 -> l.sortedBy { it.rva }
-                else -> l.sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls + "." + it.method }))
+                else -> l.sortedWith(compareBy({ isUiClass(it) }, { it.category }, { it.cls }, { it.method }))
             }
         }
 }
