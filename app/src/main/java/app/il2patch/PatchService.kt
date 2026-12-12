@@ -60,6 +60,7 @@ class PatchService : Service() {
         const val JOB_ANALYZE = "analyze"
         const val JOB_BUILD_APK = "build_apk"
         const val JOB_PATCH_LIST = "patch_list"
+        const val JOB_UPDATE = "update"
 
         /** Start the service for a job. Call BEFORE the long job starts. */
         fun start(context: Context, job: String, message: String = "") {
@@ -142,6 +143,7 @@ class PatchService : Service() {
         JOB_ANALYZE -> "Analyzing game..."
         JOB_BUILD_APK -> "Building patched APK..."
         JOB_PATCH_LIST -> "Applying patch list..."
+        JOB_UPDATE -> "Downloading update..."
         else -> "Working..."
     }
 

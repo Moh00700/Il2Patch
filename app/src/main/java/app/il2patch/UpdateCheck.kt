@@ -73,35 +73,56 @@ internal fun MainActivity.downloadUpdate(tag: String, apkUrl: String) {
     val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
     var dl: DownloadUi? = null
     ui { dl = showDownloadDialog(tag) { cancelled.set(true) } }
-    fun closeDialog() { ui { dl?.dialog?.dismiss() } }
+    fun closeDialog() { ui { dl?.dialog?.dismiss() }; PatchService.stop(this) }
+    PatchService.start(this, PatchService.JOB_UPDATE, "Downloading $tag…")
     bg {
         val dir = File(cacheDir, "update").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val out = File(dir, "Il2Patch-" + tag.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".apk")
         setStatus("Downloading $tag...")
         try {
-            val conn = java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.setRequestProperty("User-Agent", "Il2Patch")
-            if (conn.responseCode != 200) { val c = conn.responseCode; conn.disconnect(); closeDialog(); return@bg toast("Download failed (GitHub $c)") }
-            val total = conn.contentLengthLong
-            ui { dl?.let { d -> if (total > 0) { d.bar.isIndeterminate = false; d.bar.progress = 0 }; d.label.text = UpdateProgress.label(0, total) } }
-            var done = 0L; var lastUi = 0L
-            conn.inputStream.use { i -> FileOutputStream(out).use { o ->
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    if (cancelled.get()) break
-                    val n = i.read(buf); if (n < 0) break
-                    o.write(buf, 0, n); done += n
-                    val now = System.currentTimeMillis()
-                    if (now - lastUi >= 120) {
-                        lastUi = now; val d0 = done
-                        ui { dl?.let { d ->
-                            if (total > 0) d.bar.setProgressCompat((d0 * 1000 / total).toInt(), true)
-                            d.label.text = UpdateProgress.label(d0, total)
-                        } }
-                    }
+            // Runs as a foreground job so Android keeps the network alive when you switch apps,
+            // and resumes from where it stopped if the connection is still cut.
+            var done = 0L; var total = -1L; var lastUi = 0L; var failures = 0
+            while (!cancelled.get()) {
+                try {
+                    val conn = java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 15000; conn.readTimeout = 30000; conn.setRequestProperty("User-Agent", "Il2Patch")
+                    if (done > 0) conn.setRequestProperty("Range", "bytes=$done-")
+                    val code = conn.responseCode
+                    if (code != 200 && code != 206) { conn.disconnect(); closeDialog(); return@bg toast("Download failed (GitHub $code)") }
+                    val resumed = code == 206 && done > 0
+                    if (!resumed) done = 0 // server sent the whole file again
+                    val len = conn.contentLengthLong
+                    if (!resumed || total <= 0) total = if (len > 0) (if (resumed) done + len else len) else -1L
+                    val t0 = total
+                    ui { dl?.let { d -> if (t0 > 0) { d.bar.isIndeterminate = false }; d.label.text = UpdateProgress.label(done, t0) } }
+                    conn.inputStream.use { i -> FileOutputStream(out, resumed).use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            if (cancelled.get()) break
+                            val n = i.read(buf); if (n < 0) break
+                            o.write(buf, 0, n); done += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastUi >= 120) {
+                                lastUi = now; val d0 = done
+                                ui { dl?.let { d ->
+                                    if (t0 > 0) d.bar.setProgressCompat((d0 * 1000 / t0).toInt(), true)
+                                    d.label.text = UpdateProgress.label(d0, t0)
+                                } }
+                                if (t0 > 0) PatchService.updateProgress(this, (d0 * 100 / t0).toInt(), "Downloading $tag…")
+                            }
+                        }
+                    } }
+                    conn.disconnect()
+                    if (cancelled.get() || total <= 0 || done >= total) break
+                    throw java.io.IOException("Connection closed early")
+                } catch (e: java.io.IOException) {
+                    failures++
+                    if (cancelled.get() || failures > 6) throw e
+                    setStatus("Connection lost, resuming… ($failures)")
+                    Thread.sleep(1500L * failures)
                 }
-            } }
-            conn.disconnect()
+            }
             if (cancelled.get()) { out.delete(); closeDialog(); setStatus("Download cancelled."); return@bg toast("Download cancelled") }
             if (total > 0 && done != total) { out.delete(); closeDialog(); return@bg toast("Download incomplete — try again.") }
             ui { dl?.let { d -> d.label.text = "Checking the file…"; if (total > 0) d.bar.progress = 1000 } }
