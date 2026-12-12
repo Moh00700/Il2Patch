@@ -1,9 +1,19 @@
 ## Il2Patch — What's NEW
 
-- Find: Search, Search history, Group, Category and Filter are outlined fields instead of grey pills.
+- Patch: Function address, Value, Bytes, Patch list and the other input boxes use the same outlined style as Find.
   
-- Find: pick lists are a bottom sheet with a grab handle, check marks and count pills.
+- Update available: the duplicate "Full Changelog" link line from GitHub is hidden.
+
+- Find: suggestion cards redesigned, with the method name as the title and its owner and return type beneath it.
   
-- Find: Category tick boxes are rounded and fill when selected.
+- Find: compiler-generated names (lambdas, closures, coroutines) are shown in readable form.
   
-- Find: Search history uses the same list style, with a Clear history button.
+- Find: the patch result is shown in a green box ("Returns 999999").
+  
+- Find: a coloured edge strip shows the risk level, and the long explanation is behind Details.
+  
+- Find: one big Apply fix button, with Copy and Edit as icon buttons and the star beside the RVA.
+  
+- Find: patched cards show a Patched chip, and Apply fix becomes Undo for that patch.
+  
+- Find: long runs of near-identical cards are folded behind a "more similar" row.
