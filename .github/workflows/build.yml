@@ -60,12 +60,17 @@ jobs:
           name: Il2Patch-v1.0.${{ github.run_number }}
           path: Il2Patch-v1.0.${{ github.run_number }}.apk
 
+      - name: Create checksum file
+        run: sha256sum "Il2Patch-v1.0.${{ github.run_number }}.apk" > SHA256SUMS.txt
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Il2Patch v1.0.${{ github.run_number }}
-          files: Il2Patch-v1.0.${{ github.run_number }}.apk
+          files: |
+            Il2Patch-v1.0.${{ github.run_number }}.apk
+            SHA256SUMS.txt
           # What's new comes from CHANGELOG.md at the repo root —
           # edit that file before running the workflow and the
           # Release page will show it. generate_release_notes adds

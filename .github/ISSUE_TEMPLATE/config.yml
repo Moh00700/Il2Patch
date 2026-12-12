@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Moh00700/Il2Patch/security/advisories/new
+    about: Report a vulnerability privately. Please do not open a public issue.
+  - name: Read the FAQ first
+    url: https://github.com/Moh00700/Il2Patch#faq--troubleshooting
+    about: Common problems (Analyse finds nothing, patch has no effect, APK will not install).

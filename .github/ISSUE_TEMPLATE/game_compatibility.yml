@@ -1,0 +1,40 @@
+name: Game compatibility
+description: A game that Il2Patch cannot analyse or patch
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach game files. Only describe what the app shows.
+  - type: input
+    id: game
+    attributes:
+      label: Game name and version
+    validations:
+      required: true
+  - type: input
+    id: arch
+    attributes:
+      label: Architecture
+      description: From Start → Loaded files
+      placeholder: arm64-v8a
+    validations:
+      required: true
+  - type: input
+    id: meta
+    attributes:
+      label: Metadata version
+      description: From Find → Technical details
+      placeholder: "24.5, 29, 31, 39 ..."
+  - type: dropdown
+    id: result
+    attributes:
+      label: What happens?
+      options: [Import fails, Analyse finds nothing, Analyse crashes, Patch has no effect in game, Game crashes after patch, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Technical details report
+      description: Find → Technical details → Copy report
+      render: text

@@ -10,9 +10,16 @@ Open the game, find the function you want, patch it, save. All on your phone.
 <a href="https://github.com/Moh00700/Il2Patch/actions/workflows/build.yml"><img src="https://github.com/Moh00700/Il2Patch/actions/workflows/build.yml/badge.svg" alt="build status"></a>
 <img src="https://img.shields.io/badge/platform-Android_8.0%2B-green?logo=android" alt="Android 8.0+">
 <img src="https://img.shields.io/badge/Kotlin-1.9.24-7F52FF?logo=kotlin" alt="Kotlin 1.9.24">
+<a href="https://github.com/Moh00700/Il2Patch/releases/latest"><img src="https://img.shields.io/github/v/release/Moh00700/Il2Patch?label=release" alt="latest release"></a>
+<a href="https://github.com/Moh00700/Il2Patch/releases"><img src="https://img.shields.io/github/downloads/Moh00700/Il2Patch/total?label=downloads" alt="downloads"></a>
+<a href="https://github.com/Moh00700/Il2Patch/commits/main"><img src="https://img.shields.io/github/last-commit/Moh00700/Il2Patch" alt="last commit"></a>
+<img src="https://img.shields.io/badge/CPU-arm64--v8a_%7C_armeabi--v7a-blue" alt="arm64-v8a | armeabi-v7a">
 <img src="https://img.shields.io/badge/IL2CPP_metadata-24.2--31_%7C_39-orange" alt="IL2CPP metadata 24.2-31 | 39">
 
 Get the latest build from [Releases](https://github.com/Moh00700/Il2Patch/releases/latest).
+Each release has a `SHA256SUMS.txt` so you can [check your download](SECURITY.md#verifying-a-download).
+
+[Quick start](#quick-start) · [FAQ](#faq--troubleshooting) · [Report a bug](https://github.com/Moh00700/Il2Patch/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ---
 
@@ -213,6 +220,10 @@ app/src/main/java/app/il2patch/
 ├── FileHandling.kt   # Open/close files, backups, metadata, save copy / build APK
 ├── SettingsTab.kt    # Settings and licences
 ├── UpdateCheck.kt    # In-app updates and changelog
+├── Dialogs.kt        # Styled dialogs: what's new, update, download, licences, architecture picker
+├── DocParsers.kt     # Changelog / licence parsers and small text helpers (unit tested)
+├── BatchReport.kt    # Batch result summary
+├── ResultReport.kt   # Single patch result summary
 ├── UiStyle.kt        # Colours, drawables, fonts
 ├── UiWidgets.kt      # Buttons, cards, chips, dropdowns
 ├── Common.kt         # Toasts, status, logging, background jobs
@@ -235,6 +246,12 @@ app/src/main/java/app/il2patch/
 **Releases:** the GitHub Actions workflow builds and signs a release APK with your keystore. Add these repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`. The release tag is `v1.0.<run number>`.
 
 ---
+
+## Project
+
+- [Report a bug or suggest an idea](https://github.com/Moh00700/Il2Patch/issues/new/choose)
+- [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
 
 ## License
 

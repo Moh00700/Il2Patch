@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Il2Patch does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please check the [FAQ](https://github.com/Moh00700/Il2Patch#faq--troubleshooting) first.
+        **Do not attach game files** (`.so`, `.dat`, `.apk`).
+  - type: input
+    id: version
+    attributes:
+      label: Il2Patch version
+      description: Settings → About, for example v1.0.265
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version and phone
+      placeholder: Android 14, Samsung A54
+    validations:
+      required: true
+  - type: dropdown
+    id: arch
+    attributes:
+      label: Game architecture
+      description: Shown on Start → Loaded files
+      options: [arm64-v8a, armeabi-v7a, x86 / x86_64, Not sure]
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options: [Start (import / save / build APK), Find (Analyse / suggestions), Patch (value / bytes / list / search), Settings, Update, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Import APK
+        2. Tap Analyse
+        3. ...
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Settings → Copy diagnostics, then paste here. It has no file paths.
+      render: text
