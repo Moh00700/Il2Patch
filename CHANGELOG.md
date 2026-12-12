@@ -14,6 +14,12 @@
 
 - NEW: Content stays in a centred column on tablets and in landscape.
 
+- NEW: Friendly empty screens in Find, Patch history and Recently patched.
+
+- NEW: Go to Start and Clear search buttons on empty Find screens.
+
+- FIX: Shared sizes for corners and padding so screens stay consistent.
+
 - FIX: Small buttons are taller and easier to tap.
 
 - FIX: Find search and sorting are faster on large games.
