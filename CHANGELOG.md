@@ -1,9 +1,9 @@
 ## Il2Patch — What's NEW
 
-- Import from APK: only libil2cpp.so and the metadata are offered. If there is no libil2cpp.so, the app says so instead of listing other .so files.
-
-- Import: the architecture picker is restyled as cards with a description, size and a recommended tag.
-
-- Start: Undo last and Undo all now use the same outlined style as the other buttons.
+- Find: Search, Search history, Group, Category and Filter are outlined fields instead of grey pills.
   
-- Patch: the long / int / bool / float / double chips fit on one row without scrolling.  
+- Find: pick lists are a bottom sheet with a grab handle, check marks and count pills.
+  
+- Find: Category tick boxes are rounded and fill when selected.
+  
+- Find: Search history uses the same list style, with a Clear history button.
