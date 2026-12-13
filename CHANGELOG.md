@@ -1,11 +1,11 @@
 ## Il2Patch — What's NEW
 
-- NEW: Code preview in Find card details shows the first instructions of a function.
+- NEW: About card redesigned as a clean list with icons and short descriptions.
 
-- NEW: Help & FAQ screen in Settings.
+- NEW: Settings restyled: theme chips, preference rows with switches, storage row.
 
-- NEW: Welcome card with four steps on the first launch.
+- FIX: Settings options now have short explanations under each name.
+  
+- FIX: Update status now shows under Check for updates.
 
-- FIX: Green and orange text is easier to read in the light theme.
-
-- FIX: Select tick-box and small buttons are easier to tap.
+- FIX: Removed the duplicated app description in About
