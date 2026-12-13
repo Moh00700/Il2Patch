@@ -62,18 +62,21 @@ internal fun MainActivity.buildUi(): View {
         // Demo bottom bar: outlined dark pill. Selected tab gets a MUTED purple pill
         // (#6B5F7D in the demo) behind its icon, not bright lavender.
         background = GradientDrawable().apply {
-            setColor(if (isNightNow()) 0xFF242424.toInt() else 0xF2FFFFFF.toInt())
+            setColor(if (isNightNow()) 0xFF202020.toInt() else 0xF8FFFFFF.toInt())
             cornerRadius = dp(32).toFloat()
-            setStroke(dp(1), cBorder())
+            setStroke(dp(1), (cPrimary() and 0x00FFFFFF) or 0x40000000) // faint violet edge instead of a plain grey one
         }
-        itemActiveIndicatorColor = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF6B5F7D.toInt() else 0xFFC4B5FD.toInt())
+        // A deeper violet pill, a little wider and taller than the default, so the active tab is easy to spot.
+        itemActiveIndicatorColor = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF4A3F7A.toInt() else 0xFFDDD3FF.toInt())
+        itemActiveIndicatorWidth = dp(72); itemActiveIndicatorHeight = dp(36)
+        itemPaddingTop = dp(10); itemPaddingBottom = dp(10)
         // BUG FIX (screenshot): icon and label live on DIFFERENT backgrounds.
         // Icon sits on the lavender pill -> dark icon. Label sits on the dark-gray
         // nav bar -> light-gray label. Using one colour for both made the
         // selected label near-black on dark gray = invisible ("Start").
-        val iconSel = if (isNightNow()) 0xFFE9D5FF.toInt() else 0xFF1E1B2E.toInt() // light lavender icon on muted pill
+        val iconSel = if (isNightNow()) 0xFFF1E8FF.toInt() else 0xFF3A33B8.toInt() // bright icon on the violet pill
         val iconUnsel = if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt()
-        val labelSel = if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()
+        val labelSel = cPrimary() // the active label takes the accent colour
         val labelUnsel = if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt()
         itemIconTintList = android.content.res.ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -88,7 +91,7 @@ internal fun MainActivity.buildUi(): View {
         elevation = dp(8).toFloat()
         setOnItemSelectedListener { item ->
             val i = navIds.indexOf(item.itemId)
-            if (i >= 0 && i != curPage) go(i); true
+            if (i >= 0 && i != curPage) { nav.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); go(i) }; true
         }
     }
     val navWrap = FrameLayout(this).apply {
