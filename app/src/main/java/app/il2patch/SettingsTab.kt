@@ -3,7 +3,11 @@ package app.il2patch
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.appcompat.app.AppCompatDelegate
@@ -15,67 +19,46 @@ import java.io.File
 
 // ---------- SETTINGS (tab restored — Log stays removed) ----------
 internal fun MainActivity.settingsPage(): ScrollView {
-    fun themeBtn(text: String, mode: Int): MaterialButton = MaterialButton(this).apply {
-        this.text = text; isAllCaps = false; typeface = fontBodyMedium(); textSize = 14.5f
-        cornerRadius = dp(16); minimumHeight = dp(44)
-        val active = prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM) == mode
-        backgroundTintList = android.content.res.ColorStateList.valueOf(if (active) primaryFill() else 0x00000000.toInt())
-        setTextColor(if (active) primaryText() else if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B4B.toInt())
-        setPadding(dp(16), 0, dp(16), 0)
-        setOnClickListener {
-            prefs.edit().putInt("night", mode).apply()
-            AppCompatDelegate.setDefaultNightMode(mode)
-            recreate()
-        }
-    }
-    val rva = sw("Use RVA by default", prefs.getBoolean("def_rva", true)).apply {
+    // Theme: the same segmented chips used in Find (System / Dark / Light)
+    val modes = listOf(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.MODE_NIGHT_NO)
+    val themeButtons = ArrayList<MaterialButton>()
+    val themeRow = singleChipRow(listOf("System", "Dark", "Light"), themeButtons,
+        modes.indexOf(prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)).coerceAtLeast(0),
+        { i -> prefs.edit().putInt("night", modes[i]).apply(); AppCompatDelegate.setDefaultNightMode(modes[i]); recreate() }, topMargin = 12)
+
+    val rva = sw("", prefs.getBoolean("def_rva", true)).apply {
         setOnCheckedChangeListener { _, c ->
             prefs.edit().putBoolean("def_rva", c).apply()
             if (rvaSwitchReady) rvaSwitch.isChecked = c
         }
     }
+    val effects = sw("", prefs.getBoolean("gems", true)).apply {
+        setOnCheckedChangeListener { _, c ->
+            prefs.edit().putBoolean("gems", c).apply(); gemsEnabled = c
+            if (gemsViewReady) {
+                if (c) { gemsView.visibility = View.VISIBLE; gemsView.start() }
+                else { gemsView.stop(); gemsView.visibility = View.GONE }
+            }
+        }
+    }
+    autoSwitch.text = ""
+    val prefList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    listOf(
+        prefRow("#", "Use RVA by default", "Find and Patch treat addresses as RVAs, not raw file offsets", rva),
+        prefRow("✨", "Falling effects", "Gems and coins drifting in the background", effects),
+        prefRow("💾", "Save changes straight to the file", "ON writes every patch at once. OFF keeps patches in memory until you save. Only affects .so files; an APK changes only when you build it.", autoSwitch)
+    ).forEachIndexed { i, r -> if (i > 0) prefList.addView(aboutDivider()); prefList.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+
+    val updateStatus = hint("Checks GitHub Releases for a newer build.").also { updateStatusText = it }
     return page(
         label("APPEARANCE", cPrimary()),
-        card(title("Theme"), subtitle("How Il2Patch looks"),
-            row(themeBtn("System", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM),
-                themeBtn("Dark", AppCompatDelegate.MODE_NIGHT_YES),
-                themeBtn("Light", AppCompatDelegate.MODE_NIGHT_NO))),
-        label("DEFAULTS", cPrimary()),
-        card(title("Patch defaults"), subtitle("These are used when Find / Patch open."),
-            rva),
-        label("EFFECTS", cPrimary()),
-        // Diamonds, Coins and Gems — ONE row: label left, toggle right, nothing stacked.
-        // Switch has no text of its own (the label IS the text), so the whole row fits.
-        card(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(title("Falling effects"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-            addView(sw("", prefs.getBoolean("gems", true)).apply {
-                setOnCheckedChangeListener { _, c ->
-                    prefs.edit().putBoolean("gems", c).apply(); gemsEnabled = c
-                    if (gemsViewReady) {
-                        if (c) { gemsView.visibility = View.VISIBLE; gemsView.start() }
-                        else { gemsView.stop(); gemsView.visibility = View.GONE }
-                    }
-                }
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }),
-        // Undo Changes — NOT under Defaults anymore. Stands alone as its own section.
-        label("SAVING", cPrimary()),
-        card(title("Saving"),
-            autoSwitch,
-            hint("ON = every patch is written immediately, OFF = patches wait in memory until you save. Only affects .so files — APKs change only when you tap Build patched APK.").top(4)),
-        label("🧹  STORAGE", cPrimary()),
-        card(title("Clear cache"), subtitle("Clears metadata + APK copies"),
-            btn("Clear cache", 2) { clearCache() }),
+        card(title("Theme"), subtitle("How Il2Patch looks"), themeRow),
+        label("PREFERENCES", cPrimary()),
+        card(prefList),
+        label("STORAGE", cPrimary()),
+        card(aboutRow("🧹", "Clear cache", aboutSub("Removes the copies of metadata and APKs the app made")) { clearCache() }),
         label("ABOUT", cPrimary()),
-        card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: newest 3 kept, in the app folder"),
-            btn("GitHub: Moh00700/Il2Patch", 2) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(8),
-            btn("Help & FAQ", 2) { showHelp() }.top(8),
-            btn("What's new", 2) { showChangelog(force = true) }.top(8),
-            btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(8),
-            btn("Copy diagnostics", 2) { copyToClipboard("Il2Patch diagnostics", diagnosticsText()); toast("Diagnostics copied") }.top(8),
-            btn("Open-source licences", 2) { showLicenses() }.top(8),
-            hint("Checks GitHub Releases for a newer build.").top(4).also { updateStatusText = it })
+        aboutCard(updateStatus)
     )
 }
 
@@ -90,4 +73,70 @@ internal fun MainActivity.clearCache() {
         ui { metaText.text = "APK: found automatically. For a plain .so, pick global-metadata.dat."; sumText.text = summaryLine(); showTech(""); renderSuggestions(); refreshFilesInfo() }
         setStatus("Cache cleared."); toast("Cache cleared")
     }
+}
+
+// ---------- ABOUT: one header, then a tidy list of rows instead of six big buttons ----------
+internal fun MainActivity.aboutRow(icon: String, name: String, sub: View, onClick: () -> Unit): View {
+    val sel = android.util.TypedValue()
+    theme.resolveAttribute(android.R.attr.selectableItemBackground, sel, true)
+    return LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
+        setPadding(dp(4), dp(8), dp(4), dp(8)); setBackgroundResource(sel.resourceId)
+        addView(TextView(context).apply {
+            text = icon; textSize = 16f; gravity = Gravity.CENTER
+            background = GradientDrawable().apply { cornerRadius = dp(Ui.R_CONTROL).toFloat(); setColor((cPrimary() and 0x00FFFFFF) or 0x1F000000) }
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(context).apply { text = name; typeface = fontBodyMedium(); textSize = 15f; setTextColor(cOnSurface()) })
+            addView(sub)
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(TextView(context).apply { text = "›"; textSize = 22f; setTextColor(cOnVariant()) })
+        setOnClickListener { onClick() }
+    }
+}
+
+internal fun MainActivity.aboutSub(t: String): View = TextView(this).apply {
+    text = t; textSize = 12.5f; typeface = fontBody(); setTextColor(cOnVariant())
+}
+
+internal fun MainActivity.aboutDivider(): View = View(this).apply {
+    setBackgroundColor((cBorder() and 0x00FFFFFF) or 0x99000000.toInt())
+    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { marginStart = dp(54) }
+}
+
+internal fun MainActivity.aboutCard(updateStatus: View): View {
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        addView(TextView(context).apply { text = "Il2Patch"; typeface = fontTitle(); textSize = Ui.TEXT_TITLE; setTextColor(cOnSurface()) })
+        addView(TextView(context).apply {
+            text = "v" + appVersion(); typeface = Typeface.create(fontMono(), Typeface.BOLD); textSize = 12.5f; setTextColor(cPrimary())
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+            background = GradientDrawable().apply { cornerRadius = dp(Ui.R_PILL).toFloat(); setColor((cPrimary() and 0x00FFFFFF) or 0x26000000) }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) })
+    }
+    val rows = listOf(
+        aboutRow("❓", "Help & FAQ", aboutSub("Questions, fixes and how to patch")) { showHelp() },
+        aboutRow("✨", "What's new", aboutSub("The latest changes")) { showChangelog(force = true) },
+        aboutRow("⬆️", "Check for updates", updateStatus) { checkForUpdate(silent = false) },
+        aboutRow("📋", "Copy diagnostics", aboutSub("Paste into a bug report. No file paths.")) { copyToClipboard("Il2Patch diagnostics", diagnosticsText()); toast("Diagnostics copied") },
+        aboutRow("📜", "Open-source licences", aboutSub("Libraries used by the app")) { showLicenses() },
+        aboutRow("🐙", "GitHub", aboutSub("Moh00700/Il2Patch · source, releases, issues")) { openUrl("https://github.com/Moh00700/Il2Patch") }
+    )
+    val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    rows.forEachIndexed { i, r -> if (i > 0) list.addView(aboutDivider()); list.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+    return card(
+        header,
+        subtitle("Patch offline Unity games you own. Backups: newest 3 kept in the app folder."),
+        list.top(12))
+}
+
+/** A settings row with a switch on the right; tapping anywhere on the row flips it. */
+internal fun MainActivity.prefRow(icon: String, name: String, sub: String, sw: com.google.android.material.materialswitch.MaterialSwitch): View {
+    val row = aboutRow(icon, name, aboutSub(sub).apply { (this as TextView).maxLines = 4 }) { sw.toggle() }
+    val g = row as LinearLayout
+    g.removeViewAt(g.childCount - 1) // drop the › arrow
+    (sw.parent as? android.view.ViewGroup)?.removeView(sw)
+    g.addView(sw, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
+    return row
 }
