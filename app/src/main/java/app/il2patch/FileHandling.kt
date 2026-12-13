@@ -101,6 +101,7 @@ internal fun MainActivity.refreshFilesInfo() {
         if (e == null) rows.add(Triple("Format", "Not an ELF file (raw hex only)", cWarning()))
         else {
             val abi = e.abiName()
+            prefs.edit().putString("last_arch", abi ?: e.archName()).apply() // shown on the "Continue" card next time
             rows.add(Triple("Architecture", (abi ?: e.archName()) + if (abi != null) "  ·  ${e.archName()}" else "", if (e.isPatchableArch) cSuccess() else cError()))
             rows.add(Triple("Segments", "${e.segments.size} loadable", null))
         }
@@ -206,7 +207,7 @@ internal fun MainActivity.restoreBackupFile(b: File) {
 // that copy's path + name in prefs and restore it on start / on Continue.
 // "Continue with last game" -> Clear: forget the remembered game and its saved metadata copy.
 internal fun MainActivity.forgetLastGame() {
-    prefs.edit().remove("last_uri").remove("last_name").remove("last_meta_path").remove("last_meta_name").apply()
+    prefs.edit().remove("last_uri").remove("last_name").remove("last_arch").remove("last_meta_path").remove("last_meta_name").apply()
     if (st.metaFile == null) clearMetaCopies()
     toast("Cleared")
 }

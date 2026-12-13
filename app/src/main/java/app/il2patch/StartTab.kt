@@ -113,19 +113,41 @@ internal fun MainActivity.startPage(): View {
     // used to appear once as the game AND once inside the metadata line,
     // a 6-line wall of the same text. Metadata is just ✓ / not saved yet.
     val lastUri = prefs.getString("last_uri", null); val lastName = prefs.getString("last_name", null)
-    val shortGame = (lastName ?: "").removeSuffix(".apk").removeSuffix(".xapk").removeSuffix(".zip")
+    val shortGame = (lastName ?: "").removeSuffix(".apk").removeSuffix(".xapk").removeSuffix(".apks").removeSuffix(".apkm").removeSuffix(".zip")
         .replace('_', ' ').trim().ifEmpty { "last game" }
-    val metaLine = if (!prefs.getString("last_meta_name", null).isNullOrEmpty()) "Metadata: ✓ saved" else "Metadata: not saved yet — import it after Continue"
+    val kind = when {
+        (lastName ?: "").endsWith(".apk", true) -> "APK"
+        (lastName ?: "").endsWith(".xapk", true) || (lastName ?: "").endsWith(".apks", true) || (lastName ?: "").endsWith(".apkm", true) -> "Bundle"
+        (lastName ?: "").endsWith(".so", true) -> "Library"
+        else -> null
+    }
+    val hasMetaSaved = !prefs.getString("last_meta_name", null).isNullOrEmpty()
+    val facts = listOfNotNull(kind, prefs.getString("last_arch", null), if (hasMetaSaved) "metadata ✓" else "no metadata yet")
     var continueRef: View? = null
     val continueCard = if (st.patcher == null && !lastUri.isNullOrEmpty()) card(
-        title("Continue with last game?"),
-        subtitle("Pick up where you left off:\n$shortGame\n$metaLine").apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END },
+        label("Continue where you left off", cPrimary()),
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(context).apply {
+                text = "🎮"; textSize = 22f; gravity = Gravity.CENTER
+                background = GradientDrawable().apply { cornerRadius = dp(Ui.R_FIELD).toFloat(); setColor((cPrimary() and 0x00FFFFFF) or 0x26000000) }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(context).apply {
+                    text = shortGame; typeface = fontTitle(); textSize = 16f; setTextColor(cOnSurface()); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                })
+                addView(TextView(context).apply {
+                    text = facts.joinToString("  ·  "); typeface = fontBody(); textSize = 12.5f; setTextColor(cOnVariant()); setPadding(0, dp(2), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }.top(8),
         row(
             btn("Continue", 0) {
                 try { restoreLastMetadata(); loadSource(Uri.parse(lastUri)) } catch (e: Exception) { toast("That file is gone — pick it again") }
             },
             btn("Clear", 2) { forgetLastGame(); continueRef?.visibility = View.GONE }
-        ).top(8)).also { continueRef = it } else null
+        ).top(12)).also { continueRef = it } else null
     // 1. Auto-backup — pristine copy made the moment the file loaded.
     val backupCard = card(
         title("Backup"),

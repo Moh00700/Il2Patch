@@ -496,6 +496,11 @@ internal fun MainActivity.updateSelBar() {
     if (!selBarReady) return
     selBarText.text = "${selectedKeys.size} selected"
     selBar.visibility = if (selectedKeys.isNotEmpty() && curPage == 1) View.VISIBLE else View.GONE
+    // The floating "N selected" bar covers the bottom of the list; give the list room for it only while it shows.
+    (pages.getOrNull(1) as? android.widget.ScrollView)?.getChildAt(0)?.let { c ->
+        val want = if (selBar.visibility == View.VISIBLE) dp(84) else dp(20)
+        if (c.paddingBottom != want) c.setPadding(c.paddingLeft, c.paddingTop, c.paddingRight, want)
+    }
 }
 
 internal fun MainActivity.refreshPatchSelectedBtn() {

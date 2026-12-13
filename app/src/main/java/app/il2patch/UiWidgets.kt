@@ -296,7 +296,7 @@ internal fun MainActivity.resultText() = tv("Nothing yet.", MR.style.TextAppeara
 internal fun MainActivity.page(vararg views: View) = ScrollView(this).apply {
     setBackgroundColor(android.graphics.Color.TRANSPARENT) // global gems + cBg() behind
     val col = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_PAGE), dp(8), dp(Ui.SIDE_PAGE), dp(72)) // 72dp bottom: just clears the floating nav (~64dp) + a small gap — was 96dp, left a big empty strip at the bottom of every tab
+        orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_PAGE), dp(8), dp(Ui.SIDE_PAGE), dp(20)) // the bottom bar sits BELOW the page, so only a small gap is needed (Find adds room for its floating "N selected" bar)
     }
     views.forEach { col.addView(it) }; addView(col); clipToPadding = false
     // Wide screens (tablets, landscape): keep the content in a centred column about 640dp wide
