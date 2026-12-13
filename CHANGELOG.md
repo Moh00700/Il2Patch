@@ -1,15 +1,7 @@
 ## Il2Patch — What's NEW
 
-- NEW: Bottom bar restyled with a larger violet active pill and an accent-coloured label.
-  
-- NEW: Light vibration when switching tabs.
+- NEW: Continue card shows the game name, type, architecture and metadata state.
 
-- NEW: About card redesigned as a clean list with icons and short descriptions.
+- FIX: Removed the big empty space at the bottom of every tab.
 
-- NEW: Settings restyled: theme chips, preference rows with switches, storage row.
-
-- FIX: Settings options now have short explanations under each name.
-  
-- FIX: Update status now shows under Check for updates.
-
-- FIX: Removed the duplicated app description in About
+- FIX: Find list leaves room for the selection bar only while items are selected
