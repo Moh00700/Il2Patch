@@ -155,3 +155,12 @@ class DocParsersTest {
         assertTrue(SugFold.runs(listOf("a", "a", "b"), 6).isEmpty())
     }
 }
+
+class HelpDocTest {
+    @org.junit.Test fun helpIsCompleteAndUnique() {
+        org.junit.Assert.assertTrue(HelpDoc.items.size >= 8)
+        org.junit.Assert.assertTrue(HelpDoc.items.all { it.question.isNotBlank() && it.answer.length > 20 })
+        org.junit.Assert.assertEquals(HelpDoc.items.size, HelpDoc.items.map { it.question }.toSet().size)
+        org.junit.Assert.assertEquals(4, HelpDoc.steps.size)
+    }
+}

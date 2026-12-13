@@ -29,9 +29,9 @@ internal fun MainActivity.cOnVariant(): Int = if (isNightNow()) 0xFFBFBFBF.toInt
 
 internal fun MainActivity.cError(): Int = if (isNightNow()) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
 
-internal fun MainActivity.cSuccess(): Int = if (isNightNow()) 0xFF4ADE80.toInt() else 0xFF1E8E5A.toInt() // green was too dark on #2B2B2B
+internal fun MainActivity.cSuccess(): Int = if (isNightNow()) 0xFF4ADE80.toInt() else 0xFF167045.toInt() // darkened for contrast (>= 4.5:1) on the light card colours
 
-internal fun MainActivity.cWarning(): Int = if (isNightNow()) 0xFFFBBF24.toInt() else 0xFFB26A00.toInt() // orange was too dark on #2B2B2B
+internal fun MainActivity.cWarning(): Int = if (isNightNow()) 0xFFFBBF24.toInt() else 0xFF8F5400.toInt() // darkened for contrast (>= 4.5:1) on the light card colours
 
 // ---- Design system ----
 // Light: white bg, pastel cards. Dark: near-black bg, gradient cards.

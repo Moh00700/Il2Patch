@@ -91,7 +91,7 @@ internal fun MainActivity.compactBtn(text: String, kind: Int = 2, f: () -> Unit)
     else MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle) // outline = star / Copy / Edit
     b.text = text; b.isAllCaps = false
     b.typeface = fontBodyMedium(); b.textSize = 12.5f
-    b.cornerRadius = dp(Ui.R_SMALL); b.minimumHeight = dp(40); b.minimumWidth = 0 // 40dp: easier to hit than the old 32dp
+    b.cornerRadius = dp(Ui.R_SMALL); b.minimumHeight = dp(44); b.minimumWidth = 0 // 44dp: easier to hit than the old 32dp
     b.setPadding(dp(6), 0, dp(6), 0)
     b.insetTop = 0; b.insetBottom = 0
     b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut

@@ -308,3 +308,38 @@ internal fun MainActivity.showAbiDialog(items: List<Pair<String, Long>>, onPick:
     cancel.setOnClickListener { dialog.dismiss(); toast("Nothing loaded") }
     dialog.show()
 }
+
+// ---------- Help & FAQ ----------
+internal fun MainActivity.showHelp() {
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_DIALOG), dp(18), dp(Ui.SIDE_DIALOG), dp(6)) }
+    col.addView(TextView(this).apply { text = "Help & FAQ"; typeface = fontTitle(); textSize = Ui.TEXT_TITLE; setTextColor(cOnSurface()) })
+    col.addView(hint("Tap a question to open the answer.").apply { setPadding(0, dp(2), 0, dp(10)) })
+    HelpDoc.items.forEach { item ->
+        val answer = TextView(this).apply {
+            text = item.answer; textSize = Ui.TEXT_BODY; typeface = fontBody(); setTextColor(cOnVariant()); setLineSpacing(0f, 1.15f)
+            visibility = View.GONE; setPadding(dp(14), 0, dp(14), dp(12))
+        }
+        val arrow = TextView(this).apply { text = "▾"; textSize = 14f; setTextColor(cPrimary()) }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            addView(TextView(context).apply { text = item.question; typeface = fontBodyMedium(); textSize = Ui.TEXT_BODY; setTextColor(cOnSurface()) },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(arrow)
+        }
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = outlineDrawable(Ui.R_FIELD)
+            addView(head); addView(answer)
+        }
+        head.setOnClickListener {
+            val open = answer.visibility != View.VISIBLE
+            answer.visibility = if (open) View.VISIBLE else View.GONE; arrow.text = if (open) "▴" else "▾"
+        }
+        col.addView(block, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
+    }
+    val more = dialogButton("Report a problem", 2); val close = dialogButton("Close", 0)
+    val dialog = MaterialAlertDialogBuilder(this).setView(dialogShell(col, more to 1f, close to 0.7f)).create()
+    more.setOnClickListener { dialog.dismiss(); openUrl("https://github.com/Moh00700/Il2Patch/issues/new/choose") }
+    close.setOnClickListener { dialog.dismiss() }
+    dialog.show()
+}

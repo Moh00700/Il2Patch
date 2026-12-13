@@ -350,7 +350,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
     val check = CheckBox(this).apply {
         isChecked = key in selectedKeys
         contentDescription = "Select ${s.cls}.${s.method}"
-        minimumWidth = 0; setPadding(0, 0, 0, 0); scaleX = 0.85f; scaleY = 0.85f
+        minimumWidth = dp(44); minimumHeight = dp(48); setPadding(0, 0, 0, 0); scaleX = 0.85f; scaleY = 0.85f
         setOnCheckedChangeListener { _, c -> if (c) selectedKeys.add(key) else selectedKeys.remove(key); refreshPatchSelectedBtn() }
     }
     val pill = tv("${catEmoji(s.category)}  ${s.category.uppercase()}" + if (isUiClass(s)) " • UI" else "", MR.style.TextAppearance_Material3_LabelSmall).apply {
@@ -403,9 +403,22 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
     // ---- risk row: ● Powerful · test in game ........ Details ▾ (the long explanation is hidden until asked for)
     val why = hint(whyText(s)).apply { visibility = View.GONE; setPadding(dp(2), dp(4), 0, 0) }
     val details = TextView(this).apply { text = "Details ▾"; textSize = 12f; typeface = fontBodyMedium(); setTextColor(cPrimary()); setPadding(dp(8), dp(6), 0, dp(6)) }
+    // "Current code": the first instructions of the function as they are in the file right now
+    // (after a patch it shows the new code). Read only when the card is opened.
+    val code = TextView(this).apply {
+        visibility = View.GONE; typeface = fontMono(); textSize = 11.5f; setTextColor(cOnSurface()); setPadding(dp(10), dp(8), dp(10), dp(8))
+        background = outlineDrawable(Ui.R_SMALL)
+    }
     details.setOnClickListener {
         val open = why.visibility != View.VISIBLE
         why.visibility = if (open) View.VISIBLE else View.GONE
+        if (open && code.text.isEmpty()) {
+            val p = st.patcher
+            val bytes = try { p?.read(s.fileOff, 16) } catch (e: Exception) { null }
+            code.text = if (bytes == null || bytes.isEmpty()) "Code preview not available."
+                else "CURRENT CODE\n" + Disasm.listing(bytes, s.rva, 4, is64())
+        }
+        code.visibility = if (open && code.text.isNotEmpty()) View.VISIBLE else View.GONE
         details.text = if (open) "Details ▴" else "Details ▾"
     }
     val risk = LinearLayout(this).apply {
@@ -443,7 +456,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
     val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     body.addView(top); body.addView(titleV); body.addView(subV); noteV?.let { body.addView(it) }
     body.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
-    body.addView(risk); body.addView(why); body.addView(actions)
+    body.addView(risk); body.addView(why); body.addView(code, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) }); body.addView(actions)
     return accentCard(tierColor, body)
 }
 

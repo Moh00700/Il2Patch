@@ -160,11 +160,35 @@ internal fun MainActivity.startPage(): View {
     }
     libImportBtn = firstButton(libRow); metaImportBtn = firstButton(metaRow)
     val startViews = mutableListOf<View>()
+    if (!prefs.getBoolean("tips_seen", false)) startViews.add(tipsCard())
     if (continueCard != null) startViews.add(continueCard)
     startViews.add(apkCard)
     startViews.add(label("Or import extracted files", cPrimary()))
     startViews.addAll(listOf(libRow, metaRow, importHint, importNote!!, closeFilesBtn!!, infoCard, outputCard, undoCard, backupCard, historyCard))
     return page(*startViews.toTypedArray())
+}
+
+// First-run card: four steps, shown until the person taps "Got it".
+internal fun MainActivity.tipsCard(): View {
+    lateinit var c: View
+    val steps = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    HelpDoc.steps.forEachIndexed { i, t ->
+        steps.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4))
+            addView(TextView(context).apply {
+                text = "${i + 1}"; gravity = Gravity.CENTER; typeface = fontTitle(); textSize = 12f; setTextColor(cPrimary())
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor((cPrimary() and 0x00FFFFFF) or 0x26000000) }
+            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10); topMargin = dp(1) })
+            addView(hint(t).apply { setTextColor(cOnSurface()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        })
+    }
+    c = card(
+        title("Welcome to Il2Patch"),
+        subtitle("Four steps. You can open this again under Settings → Help & FAQ."),
+        steps.top(8),
+        row(btn("Got it", 0) { prefs.edit().putBoolean("tips_seen", true).apply(); c.visibility = View.GONE },
+            btn("Open help", 2) { showHelp() }).top(10))
+    return c
 }
 
 // Summary under Analyze: ONE line only — "Finished Analysing: N suggestions".

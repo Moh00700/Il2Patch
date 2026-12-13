@@ -70,6 +70,7 @@ internal fun MainActivity.settingsPage(): ScrollView {
         label("ABOUT", cPrimary()),
         card(title("Il2Patch  v" + appVersion()), subtitle("For offline games you own. Patch libil2cpp.so / APKs you own.\nBackups: newest 3 kept, in the app folder"),
             btn("GitHub: Moh00700/Il2Patch", 2) { openUrl("https://github.com/Moh00700/Il2Patch") }.top(8),
+            btn("Help & FAQ", 2) { showHelp() }.top(8),
             btn("What's new", 2) { showChangelog(force = true) }.top(8),
             btn("Check for updates", 2) { checkForUpdate(silent = false) }.top(8),
             btn("Copy diagnostics", 2) { copyToClipboard("Il2Patch diagnostics", diagnosticsText()); toast("Diagnostics copied") }.top(8),
