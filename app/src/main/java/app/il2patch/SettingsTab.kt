@@ -45,7 +45,7 @@ internal fun MainActivity.settingsPage(): ScrollView {
     val prefList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     listOf(
         prefRow("#", "Use RVA by default", "Find and Patch treat addresses as RVAs, not raw file offsets", rva),
-        prefRow("✨", "Falling effects", "Gems and coins drifting in the background", effects),
+        prefRow("💎🪙", "Falling effects", "Gems and coins drifting in the background", effects),
         prefRow("💾", "Save changes straight to the file", "ON writes every patch at once. OFF keeps patches in memory until you save. Only affects .so files; an APK changes only when you build it.", autoSwitch)
     ).forEachIndexed { i, r -> if (i > 0) prefList.addView(aboutDivider()); prefList.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
 

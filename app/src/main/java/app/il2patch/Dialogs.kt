@@ -144,7 +144,6 @@ internal fun MainActivity.showUpdateDialog(tag: String, notes: String, apkUrl: S
     val header = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(heroHeader("↑", cPrimary(), "Update available", "v" + appVersion() + "  →  " + tag))
-        addView(label("WHAT'S NEW").apply { setPadding(0, dp(18), 0, dp(2)) })
     }
     val content = changelogView(sections, header, "https://github.com/Moh00700/Il2Patch/releases/tag/$tag")
     val download = dialogButton("Download", 0)

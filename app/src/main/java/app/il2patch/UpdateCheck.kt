@@ -109,7 +109,7 @@ internal fun MainActivity.downloadUpdate(tag: String, apkUrl: String) {
                                     if (t0 > 0) d.bar.setProgressCompat((d0 * 1000 / t0).toInt(), true)
                                     d.label.text = UpdateProgress.label(d0, t0)
                                 } }
-                                if (t0 > 0) PatchService.updateProgress(this, (d0 * 100 / t0).toInt(), "Downloading $tag…")
+                                if (t0 > 0) PatchService.updateProgress(this, (d0 * 100 / t0).toInt(), "$tag · " + UpdateProgress.label(d0, t0))
                             }
                         }
                     } }
