@@ -67,6 +67,9 @@ internal fun MainActivity.isUiClass(s: Suggestion): Boolean =
 // Cats visible for the current group: All -> all 20, otherwise that group's cats.
 internal fun MainActivity.groupCats(): List<String> = if (selectedGroup == "All") cats else chipGroups[selectedGroup] ?: cats
 
+/** Counts and "Showing N of M" only mean something after Analyse has run. */
+internal fun MainActivity.analysed(): Boolean = st.dump != null
+
 internal fun MainActivity.categoryNameOf(display: String): String = display.substringBefore(" • ").trim()
 
 // Closed-pill summary: "⭐ Favorites" | "All categories • N" | "Resources • 69" |
@@ -75,11 +78,13 @@ internal fun MainActivity.categoryDisplay(): String {
     if (showFavsOnly) return "⭐ Favorites"
     val total = st.suggestions.size
     val chosen = selectedCats.filter { it in groupCats() }
-    if (chosen.isEmpty() || chosen.size >= groupCats().size) return "All categories • $total"
+    val ok = analysed()
+    if (chosen.isEmpty() || chosen.size >= groupCats().size) return if (ok) "All categories • $total" else "All categories"
     val n = st.suggestions.count { it.category in chosen }
-    return if (chosen.size == 1) "${chosen[0]} • $n"
-    else if (chosen.size == 2) "${chosen[0]}, ${chosen[1]} • $n"
-    else "${chosen[0]} + ${chosen.size - 1} more • $n"
+    val tail = if (ok) " • $n" else ""
+    return if (chosen.size == 1) "${chosen[0]}$tail"
+    else if (chosen.size == 2) "${chosen[0]}, ${chosen[1]}$tail"
+    else "${chosen[0]} + ${chosen.size - 1} more$tail"
 }
 
 // Category picker: same styled bottom sheet as the other dropdowns, but with
@@ -97,8 +102,10 @@ internal fun MainActivity.showMultiCategoryDialog() {
         LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
     val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(8)) }
     head.addView(TextView(this).apply { text = "CATEGORY"; textSize = 11f; letterSpacing = 0.12f; typeface = fontTitle(); setTextColor(cPrimary()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-    head.addView(TextView(this).apply { text = "tick one or several"; textSize = 11f; typeface = fontMono(); setTextColor(cOnVariant()) })
+    head.addView(TextView(this).apply { text = "none ticked = all"; textSize = 11f; typeface = fontMono(); setTextColor(cOnVariant()) })
     col.addView(head)
+    val bulk = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(4), 0, dp(4), dp(8)) }
+    col.addView(bulk, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     val scroll = android.widget.ScrollView(this)
     val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     val rows = ArrayList<() -> Unit>()
@@ -129,8 +136,12 @@ internal fun MainActivity.showMultiCategoryDialog() {
     addRow("⭐ Favorites", { favs }, { favs = !favs; if (favs) chosen.clear() })
     groupCats().forEach { c ->
         val n = st.suggestions.count { it.category == c }
-        addRow("$c • $n", { !favs && c in chosen }, { favs = false; if (c in chosen) chosen.remove(c) else chosen.add(c) })
+        addRow(if (analysed()) "$c • $n" else c, { !favs && c in chosen }, { favs = false; if (c in chosen) chosen.remove(c) else chosen.add(c) })
     }
+    bulk.addView(compactBtn("Check all", 2) { favs = false; chosen.clear(); chosen.addAll(groupCats()); rows.forEach { it() } },
+        LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+    bulk.addView(compactBtn("Uncheck all", 2) { favs = false; chosen.clear(); rows.forEach { it() } },
+        LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
     scroll.addView(listCol)
     // List scrolls inside a capped height, so the Done button below is always on screen.
     val maxListH = (resources.displayMetrics.heightPixels * 0.6f).toInt()
@@ -150,6 +161,7 @@ internal fun MainActivity.showMultiCategoryDialog() {
 // Demo "Showing N of M" line: bold, N in lavender.
 internal fun MainActivity.updateShowingLine(shown: Int, total: Int) {
     if (!showingTextReady) return
+    showingText.visibility = if (analysed()) View.VISIBLE else View.GONE // hidden until Analyse has run
     val full = "Showing $shown of $total"
     val span = android.text.SpannableString(full)
     val start = "Showing ".length; val end = start + shown.toString().length
@@ -225,12 +237,13 @@ internal fun MainActivity.findPage(): ScrollView {
         { g -> selectedGroup = g; showFavsOnly = false; selectedCats.clear(); selectedCats.addAll(groupCats()); selectedCategoryDisplay = categoryDisplay(); refreshCatChipLabels(); sugLimit = 25; renderSuggestions() },
         { v -> groupDropdownValue = v }, { h -> groupHelperText = h }, showHelper = false)
     val categoryView = dropdownField("Category", "Tick one or several categories • Favorites is always available.", selectedCategoryDisplay,
-        { listOf("⭐ Favorites") + groupCats().map { c -> "$c • ${st.suggestions.count { it.category == c }}" } },
+        { listOf("⭐ Favorites") + groupCats().map { c -> if (analysed()) "$c • ${st.suggestions.count { it.category == c }}" else c } },
         { /* single-pick path unused — the multi dialog below owns picking */ },
         { v -> categoryDropdownValue = v }, { h -> categoryHelperText = h },
         onOpen = { showMultiCategoryDialog() }, showHelper = false)
-    val filterView = dropdownField("Filter", "", listOf("All", "Patched", "New")[findFilterMode.coerceIn(0, 2)] + " (${st.suggestions.size})",
-        { val total = st.suggestions.size; val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }; listOf("All ($total)", "Patched ($p)", "New (${total - p})") },
+    val filterView = dropdownField("Filter", "", listOf("All", "Patched", "New")[findFilterMode.coerceIn(0, 2)] + (if (analysed()) " (${st.suggestions.size})" else ""),
+        { val total = st.suggestions.size; val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }
+          if (analysed()) listOf("All ($total)", "Patched ($p)", "New (${total - p})") else listOf("All", "Patched", "New") },
         { picked ->
             findFilterMode = when { picked.startsWith("Patched") -> 1; picked.startsWith("New") -> 2; else -> 0 }
             sugLimit = 25; renderSuggestions()
@@ -258,7 +271,7 @@ internal fun MainActivity.findPage(): ScrollView {
         }
     }
     val filtersCard = card(groupView, categoryView, filterView, sortView)
-    showingText = TextView(this).apply { text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
+    showingText = TextView(this).apply { visibility = View.GONE; text = "Showing 0 of 0"; textSize = 15f; typeface = fontTitle(); setTextColor(cOnSurface()); setPadding(dp(4), dp(8), 0, dp(4)) }
     // Search box: the explanation now lives ABOVE the box as its label, replacing
     // the old "SEARCH SUGGESTIONS" label — no helper text under the box anymore,
     // so the box sits straight above "Showing N of M". Field helper = null.
@@ -485,7 +498,8 @@ internal fun MainActivity.refreshCatChipLabels() {
     if (filterDropdownValueReady) {
         val total = st.suggestions.size
         val p = st.suggestions.count { sugKey(it) in patchedKeys || it.rva in patchedRvas }
-        val fName = when (findFilterMode) { 1 -> "Patched ($p)"; 2 -> "New (${total - p})"; else -> "All ($total)" }
+        val fName = if (!analysed()) listOf("All", "Patched", "New")[findFilterMode.coerceIn(0, 2)]
+            else when (findFilterMode) { 1 -> "Patched ($p)"; 2 -> "New (${total - p})"; else -> "All ($total)" }
         if (filterDropdownValue.text.toString() != fName) filterDropdownValue.text = fName
     }
     if (groupHelperTextReady) groupHelperText.text = if (selectedGroup == "All") "All groups — includes Unlocks & Timers." else "Group: $selectedGroup — ${groupCats().size} categories."
