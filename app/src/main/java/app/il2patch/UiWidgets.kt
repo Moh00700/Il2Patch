@@ -61,9 +61,9 @@ internal fun MainActivity.toggle(v: View) {
 
 internal fun MainActivity.btn(text: String, kind: Int = 2, f: () -> Unit): MaterialButton {
     val b = when (kind) {
-        1 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF352F4F.toInt() else 0xFFE8E0FF.toInt()); setTextColor(cPrimary().toInt()) } // tonal: purple tint + purple text so it never looks disabled
+        1 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(cTonalFill()); setTextColor(cPrimary().toInt()) } // tonal: purple tint + purple text so it never looks disabled
         2 -> MaterialButton(this, null, MR.attr.materialButtonOutlinedStyle).apply { setTextColor(cPrimary().toInt()) } // outline, lavender/dark-purple text — never white
-        3 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF3D2323.toInt() else 0xFFFDECEA.toInt()); setTextColor(cError().toInt()) } // danger
+        3 -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(cDangerFill()); setTextColor(cError().toInt()) } // danger
         else -> MaterialButton(this).apply { backgroundTintList = android.content.res.ColorStateList.valueOf(primaryFill()); setTextColor(primaryText()) } // primary
     }
     b.text = text; b.isAllCaps = false
@@ -116,7 +116,7 @@ internal fun MainActivity.row(vararg views: View): LinearLayout = LinearLayout(t
 internal fun MainActivity.paintSingleChip(b: MaterialButton, selected: Boolean) {
     b.backgroundTintList = null // NEVER let Material tint + a null background decide the colour — that was the black-chip bug
     if (selected) { b.background = pillDrawable(primaryFill(), 24); b.setTextColor(primaryText()) }
-    else { b.background = outlineDrawable(24); b.setTextColor(if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()) }
+    else { b.background = outlineDrawable(24); b.setTextColor(cChipText()) }
 }
 
 // One row, NO scroll, NO clipping: weighted chips fill the card exactly.
@@ -169,7 +169,7 @@ internal fun MainActivity.styleSegButton(b: MaterialButton) {
 /** Outlined field look shared by the dropdowns, the search box and Search history: no fill, thin border, 14dp corners. */
 internal fun MainActivity.fieldBoxDrawable(): GradientDrawable = GradientDrawable().apply {
     setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(Ui.R_FIELD).toFloat()
-    setStroke(dp(1), if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
+    setStroke(dp(1), cFieldStroke())
 }
 
 /** Small muted label: "GROUP", "CATEGORY" ... */
@@ -203,7 +203,7 @@ internal fun MainActivity.showDropdownDialog(titleText: String, items: List<Stri
         row.addView(TextView(this).apply { text = name; textSize = 15f; typeface = fontBodyMedium(); setTextColor(if (isSel) cPrimary() else cOnSurface()); maxLines = 2 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (count != null) row.addView(TextView(this).apply {
             text = count; textSize = 12f; typeface = fontMono(); setTextColor(if (isSel) cPrimary() else cOnVariant()); setPadding(dp(9), dp(2), dp(9), dp(2))
-            background = GradientDrawable().apply { setColor(if (isNight()) 0x22FFFFFF else 0x14000000); cornerRadius = dp(10).toFloat() }
+            background = GradientDrawable().apply { setColor(cSubtleFill()); cornerRadius = dp(10).toFloat() }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
         if (isSel) row.addView(TextView(this).apply { text = "✓"; textSize = 16f; typeface = fontTitle(); setTextColor(cPrimary()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) })
         row.setOnClickListener { dlg.dismiss(); onPick(item) }
@@ -281,9 +281,8 @@ internal fun MainActivity.card(vararg children: View): MaterialCardView {
 // WHITE thumb (light). OFF = grey track + mid-grey thumb, visible on both.
 internal fun MainActivity.sw(text: String, checked: Boolean) = MaterialSwitch(this).apply {
     this.text = text; isChecked = checked; typeface = fontBody(); setTextColor(cOnSurface().toInt())
-    val night = isNightNow()
-    thumbTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(if (night) 0xFF1E1B2E.toInt() else 0xFFFFFFFF.toInt(), if (night) 0xFF8A8A8A.toInt() else 0xFF6B6B7A.toInt()))
-    trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(if (night) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt(), if (night) 0xFF3D3D3D.toInt() else 0xFFD9D9E3.toInt()))
+    thumbTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(cSwitchOnThumb(), cSwitchOffThumb()))
+    trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(cSwitchOnTrack(), cSwitchOffTrack()))
 }.top(4)
 
 internal fun MainActivity.resultText() = tv("Nothing yet.", MR.style.TextAppearance_Material3_BodySmall).apply {
@@ -331,14 +330,14 @@ internal fun MainActivity.header(): View {
         // True gradient: light purple #E9D5FF -> #A78BFA, applied once width is known
         post {
             paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), 0f,
-                intArrayOf(0xFFE9D5FF.toInt(), 0xFFC4B5FD.toInt(), 0xFFA78BFA.toInt()), // demo logo gradient
+                (pal()?.let { intArrayOf(Themes.blend(0xFFFFFFFF.toInt(), it.primary, 0.35f), it.primary, Themes.blend(it.primary, it.bg, 0.8f)) } ?: intArrayOf(0xFFE9D5FF.toInt(), 0xFFC4B5FD.toInt(), 0xFFA78BFA.toInt())), // logo gradient
                 null, android.graphics.Shader.TileMode.CLAMP)
             invalidate()
         }
     }
     val patchPart = tv("Patch", MR.style.TextAppearance_Material3_TitleLarge).apply {
         typeface = fontTitle(); textSize = 34f; letterSpacing = -0.02f
-        setTextColor(if (isNightNow()) 0xFFFFFFFF.toInt() else 0xFF1E1B2E.toInt()) // Patch: white on dark bg, near-black on white bg — never white-on-white
+        setTextColor(pal()?.onSurface ?: if (isNightNow()) 0xFFFFFFFF.toInt() else 0xFF1E1B2E.toInt()) // Patch: white on dark bg, near-black on white bg — never white-on-white
     }
     // App icon LEFT of the title, SAME height as the title text (34sp ≈ 44dp tall).
     // Loads res/drawable/ic_app_logo.png if you added it (the transparent logo);
@@ -351,7 +350,7 @@ internal fun MainActivity.header(): View {
         if (logoId != 0) setImageResource(logoId)
         else { // fallback: lavender rounded square with Il2 — only shows if no logo file exists
             background = GradientDrawable().apply {
-                setColor(0xFFC4B5FD.toInt()); cornerRadius = dp(Ui.R_CONTROL).toFloat()
+                setColor(cPrimary()); cornerRadius = dp(Ui.R_CONTROL).toFloat()
             }
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER

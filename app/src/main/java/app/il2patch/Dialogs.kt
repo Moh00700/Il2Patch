@@ -108,7 +108,7 @@ internal fun MainActivity.showChangelogDialog(v: String, text: String) {
     if (ChangelogDoc.itemCount(sections) == 0) sections = ChangelogDoc.parse(changelogText())
     val content = changelogView(sections, versionHeader("v$v", "You are on this version."), "https://github.com/Moh00700/Il2Patch/blob/main/CHANGELOG.md")
     val ok = dialogButton("Got it", 0)
-    val dialog = MaterialAlertDialogBuilder(this).setTitle("What's new").setView(dialogShell(content, ok to 1f)).create()
+    val dialog = themedDialog().setTitle("What's new").setView(dialogShell(content, ok to 1f)).create()
     ok.setOnClickListener { dialog.dismiss() }
     dialog.show()
 }
@@ -149,7 +149,7 @@ internal fun MainActivity.showUpdateDialog(tag: String, notes: String, apkUrl: S
     val download = dialogButton("Download", 0)
     val view = dialogButton("View release", 2)
     val later = dialogButton("Later", 3)
-    val dialog = MaterialAlertDialogBuilder(this)
+    val dialog = themedDialog()
         .setView(dialogShell(content, download to 1f, view to 1f, later to 0.6f)).create()
     download.setOnClickListener {
         dialog.dismiss()
@@ -185,7 +185,7 @@ internal fun MainActivity.showDownloadDialog(tag: String, onCancel: () -> Unit):
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
     val cancel = dialogButton("Cancel", 2)
-    val dialog = MaterialAlertDialogBuilder(this)
+    val dialog = themedDialog()
         .setView(dialogShell(col, cancel to 1f)).setCancelable(false).create()
     cancel.setOnClickListener { cancel.isEnabled = false; cancel.text = "Cancelling…"; onCancel() }
     dialog.show()
@@ -215,7 +215,7 @@ internal fun MainActivity.showUpdateReadyDialog(tag: String, verified: Boolean, 
     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(18); bottomMargin = dp(4) })
 
     val install = dialogButton("Install now", 0); val later = dialogButton("Later", 2)
-    val dialog = MaterialAlertDialogBuilder(this)
+    val dialog = themedDialog()
         .setView(dialogShell(col, install to 1.3f, later to 1f)).create()
     install.setOnClickListener { dialog.dismiss(); onInstall() }
     later.setOnClickListener { dialog.dismiss() }
@@ -268,7 +268,7 @@ internal fun MainActivity.showLicenses() {
         }
     }
     val close = dialogButton("Close", 0)
-    val dialog = MaterialAlertDialogBuilder(this).setTitle("Open-source licences").setView(dialogShell(col, close to 1f)).create()
+    val dialog = themedDialog().setTitle("Open-source licences").setView(dialogShell(col, close to 1f)).create()
     close.setOnClickListener { dialog.dismiss() }
     dialog.show()
 }
@@ -279,7 +279,7 @@ internal fun MainActivity.showAbiDialog(items: List<Pair<String, Long>>, onPick:
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_DIALOG), dp(4), dp(Ui.SIDE_DIALOG), dp(8)) }
     col.addView(hint("This APK has more than one libil2cpp.so. Pick the one that matches the phone the game runs on.").apply { setPadding(0, 0, 0, dp(8)) })
     val cancel = dialogButton("Cancel", 2)
-    val dialog = MaterialAlertDialogBuilder(this).setTitle("Choose the architecture")
+    val dialog = themedDialog().setTitle("Choose the architecture")
         .setView(dialogShell(col, cancel to 1f)).setCancelable(false).create()
     items.forEachIndexed { i, (path, size) ->
         val abi = AbiPick.abiOf(path).ifEmpty { path }
@@ -337,7 +337,7 @@ internal fun MainActivity.showHelp() {
         col.addView(block, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) })
     }
     val more = dialogButton("Report a problem", 2); val close = dialogButton("Close", 0)
-    val dialog = MaterialAlertDialogBuilder(this).setView(dialogShell(col, more to 1f, close to 0.7f)).create()
+    val dialog = themedDialog().setView(dialogShell(col, more to 1f, close to 0.7f)).create()
     more.setOnClickListener { dialog.dismiss(); openUrl("https://github.com/Moh00700/Il2Patch/issues/new/choose") }
     close.setOnClickListener { dialog.dismiss() }
     dialog.show()

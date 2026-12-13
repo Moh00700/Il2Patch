@@ -13,19 +13,27 @@ import com.google.android.material.color.MaterialColors
 // ---------- Material You helpers ----------
 internal fun MainActivity.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+/** Active colour theme, or null for Classic (the original look, driven by System / Dark / Light). */
+/** Night mode to apply: a theme forces Dark or Light, Classic uses the saved System / Dark / Light choice. */
+internal fun MainActivity.savedNightMode(): Int =
+    pal()?.let { if (it.dark) androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO }
+        ?: prefs.getInt("night", androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+
+internal fun MainActivity.pal(): Palette? = Themes.byId(prefs.getString("theme_id", Themes.CLASSIC))
+
 // MODERN COLORS — hardcoded, NOT from themes.xml.
 // Why: themes.xml in your repo still has the OLD purple/grey. If we read from
 // MaterialColors.getColor(), the old theme wins and the app still looks old.
 // Light and dark palettes.
-internal fun MainActivity.cPrimary(): Int = if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt() // demo lavender
+internal fun MainActivity.cPrimary(): Int = pal()?.primary ?: if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt() // demo lavender
 
-internal fun MainActivity.cOnPrimaryContainer(): Int = if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1A1A1A.toInt()
+internal fun MainActivity.cOnPrimaryContainer(): Int = pal()?.onSurface ?: if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1A1A1A.toInt()
 
-internal fun MainActivity.cPrimaryContainer(): Int = if (isNightNow()) 0xFF303030.toInt() else 0xFFE8E0FF.toInt() // demo card-2
+internal fun MainActivity.cPrimaryContainer(): Int = pal()?.card2 ?: if (isNightNow()) 0xFF303030.toInt() else 0xFFE8E0FF.toInt() // demo card-2
 
-internal fun MainActivity.cOnSurface(): Int = if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt() // main text: light gray, lighter than #2B2B2B bg
+internal fun MainActivity.cOnSurface(): Int = pal()?.onSurface ?: if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt() // main text: light gray, lighter than #2B2B2B bg
 
-internal fun MainActivity.cOnVariant(): Int = if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt() // secondary text: mid light gray
+internal fun MainActivity.cOnVariant(): Int = pal()?.onVariant ?: if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt() // secondary text: mid light gray
 
 internal fun MainActivity.cError(): Int = if (isNightNow()) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
 
@@ -40,11 +48,11 @@ internal fun MainActivity.isNight(): Boolean = isNightNow()
 
 // Page background: DARK GRAY 0xFF2B2B2B in dark mode — not black, not purple.
 // Cards sit one shade lighter so they still read as cards.
-internal fun MainActivity.cBg(): Int = if (isNight()) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt()
+internal fun MainActivity.cBg(): Int = pal()?.bg ?: if (isNight()) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt()
 
-internal fun MainActivity.cCardBg(): Int = if (isNight()) 0xFF242424.toInt() else 0xFFF2F0FA.toInt() // demo card
+internal fun MainActivity.cCardBg(): Int = pal()?.card ?: if (isNight()) 0xFF242424.toInt() else 0xFFF2F0FA.toInt() // demo card
 
-internal fun MainActivity.cCardBg2(): Int = if (isNight()) 0xFF303030.toInt() else 0xFFE8E0F5.toInt() // demo card-2
+internal fun MainActivity.cCardBg2(): Int = pal()?.card2 ?: if (isNight()) 0xFF303030.toInt() else 0xFFE8E0F5.toInt() // demo card-2
 
 internal fun MainActivity.gradDrawable(start: Int, end: Int, radiusDp: Int = 28): GradientDrawable =
     GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(start, end)).apply { cornerRadius = dp(radiusDp).toFloat() }
@@ -53,7 +61,7 @@ internal fun MainActivity.pillDrawable(color: Int, radiusDp: Int = 28): Gradient
     GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
 // Demo: hairline border #3D3D3D + demo gradient teal -> sky -> blue
-internal fun MainActivity.cBorder(): Int = if (isNight()) 0xFF3D3D3D.toInt() else 0xFFCFCFCF.toInt() // outline must be visible on white too
+internal fun MainActivity.cBorder(): Int = pal()?.border ?: if (isNight()) 0xFF3D3D3D.toInt() else 0xFFCFCFCF.toInt() // outline must be visible on white too
 
 internal fun MainActivity.outlineDrawable(radiusDp: Int = Ui.R_FIELD): GradientDrawable =
     GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(radiusDp).toFloat(); setStroke(dp(1), cBorder()) }
@@ -77,9 +85,51 @@ internal fun MainActivity.fontMono(): Typeface = loadFont("jetbrains_mono_regula
 // light-lavender fill + WHITE text. In dark mode that is white-on-lavender =
 // invisible ("Restore original" in your screenshot). Rule: primary fill is
 // lavender in dark -> DARK text, dark-purple in light -> WHITE text. Never white-on-lavender.
-internal fun MainActivity.primaryText(): Int = if (isNightNow()) 0xFF1E1B2E.toInt() else 0xFFFFFFFF.toInt()
+internal fun MainActivity.primaryText(): Int = pal()?.onPrimary ?: if (isNightNow()) 0xFF1E1B2E.toInt() else 0xFFFFFFFF.toInt()
 
-internal fun MainActivity.primaryFill(): Int = if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt()
+internal fun MainActivity.primaryFill(): Int = pal()?.primary ?: if (isNightNow()) 0xFFC4B5FD.toInt() else 0xFF4A44D6.toInt()
+
+/** Page background: a solid colour, or a soft gradient for themes that define two colours. */
+internal fun MainActivity.bgDrawable(): android.graphics.drawable.Drawable {
+    val p = pal()
+    return if (p != null && p.bgEnd != p.bg) GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(p.bg, p.bgEnd))
+    else android.graphics.drawable.ColorDrawable(cBg())
+}
+
+/** Opaque dialog surface with rounded corners (null = leave the Material default, used by Classic). */
+internal fun MainActivity.dialogBgOrNull(): android.graphics.drawable.Drawable? = pal()?.let {
+    GradientDrawable().apply { setColor(it.dialog); cornerRadius = dp(28).toFloat(); setStroke(dp(1), it.border) }
+}
+
+/** Dialog builder that follows the colour theme. */
+internal fun MainActivity.themedDialog(): com.google.android.material.dialog.MaterialAlertDialogBuilder =
+    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).also { b -> dialogBgOrNull()?.let { b.setBackground(it) } }
+
+/** Colour theme for an input: cursor, selection handles, highlight and underline follow the accent (themes only). */
+internal fun MainActivity.tintEdit(e: android.widget.EditText) {
+    if (pal() == null) return
+    val c = cPrimary()
+    e.highlightColor = (c and 0x00FFFFFF) or 0x55000000
+    e.backgroundTintList = android.content.res.ColorStateList.valueOf(c)
+    e.setTextColor(cOnSurface()); e.setHintTextColor(cOnVariant())
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        e.textCursorDrawable?.mutate()?.setTint(c)
+        e.textSelectHandle?.mutate()?.setTint(c)
+        e.textSelectHandleLeft?.mutate()?.setTint(c)
+        e.textSelectHandleRight?.mutate()?.setTint(c)
+    }
+}
+
+// Small colours that used to be hard-coded in several files. Classic returns the original values.
+internal fun MainActivity.cFieldStroke(): Int = if (pal() == null && isNight()) 0xFF5A5A5A.toInt() else cBorder()
+internal fun MainActivity.cChipText(): Int = pal()?.onSurface ?: if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()
+internal fun MainActivity.cTonalFill(): Int = pal()?.let { Themes.blend(it.primary, it.card2, 0.22f) } ?: if (isNightNow()) 0xFF352F4F.toInt() else 0xFFE8E0FF.toInt()
+internal fun MainActivity.cDangerFill(): Int = pal()?.let { Themes.blend(cError(), it.card2, 0.22f) } ?: if (isNightNow()) 0xFF3D2323.toInt() else 0xFFFDECEA.toInt()
+internal fun MainActivity.cSubtleFill(): Int = if (isNight()) 0x22FFFFFF else 0x14000000
+internal fun MainActivity.cSwitchOnTrack(): Int = primaryFill()
+internal fun MainActivity.cSwitchOnThumb(): Int = pal()?.onPrimary ?: if (isNightNow()) 0xFF1E1B2E.toInt() else 0xFFFFFFFF.toInt()
+internal fun MainActivity.cSwitchOffTrack(): Int = pal()?.let { Themes.blend(it.onSurface, it.bg, 0.18f) } ?: if (isNightNow()) 0xFF3D3D3D.toInt() else 0xFFD9D9E3.toInt()
+internal fun MainActivity.cSwitchOffThumb(): Int = pal()?.onVariant ?: if (isNightNow()) 0xFF8A8A8A.toInt() else 0xFF6B6B7A.toInt()
 
 // System bars (the black circles in the screenshots): status bar + Android nav bar must
 // match the app theme, and their ICONS must flip too. Light theme = dark icons on
@@ -87,8 +137,9 @@ internal fun MainActivity.primaryFill(): Int = if (isNightNow()) 0xFFC4B5FD.toIn
 // white-on-white (light) or grey-on-dark (dark) = invisible.
 internal fun MainActivity.applySystemBars() {
     val night = isNightNow()
-    window.statusBarColor = if (night) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt()
-    window.navigationBarColor = if (night) 0xFF242424.toInt() else 0xFFFFFFFF.toInt()
+    val p = pal()
+    window.statusBarColor = p?.bg ?: if (night) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt()
+    window.navigationBarColor = p?.bgEnd ?: if (night) 0xFF242424.toInt() else 0xFFFFFFFF.toInt()
     @Suppress("DEPRECATION")
     val flags = window.decorView.systemUiVisibility
     @Suppress("DEPRECATION")

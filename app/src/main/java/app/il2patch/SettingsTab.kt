@@ -25,6 +25,8 @@ internal fun MainActivity.settingsPage(): ScrollView {
     val themeRow = singleChipRow(listOf("System", "Dark", "Light"), themeButtons,
         modes.indexOf(prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)).coerceAtLeast(0),
         { i -> prefs.edit().putInt("night", modes[i]).apply(); AppCompatDelegate.setDefaultNightMode(modes[i]); recreate() }, topMargin = 12)
+    themeRow.visibility = if (pal() == null) View.VISIBLE else View.GONE // System / Dark / Light only applies to Classic
+    val themeTiles = themePicker()
 
     val rva = sw("", prefs.getBoolean("def_rva", true)).apply {
         setOnCheckedChangeListener { _, c ->
@@ -52,7 +54,7 @@ internal fun MainActivity.settingsPage(): ScrollView {
     val updateStatus = hint("Checks GitHub Releases for a newer build.").also { updateStatusText = it }
     return page(
         label("APPEARANCE", cPrimary()),
-        card(title("Theme"), subtitle("How Il2Patch looks"), themeRow),
+        card(title("Theme"), subtitle(if (pal() == null) "Classic follows System / Dark / Light" else "Colour theme: " + pal()!!.name), themeTiles, themeRow),
         label("PREFERENCES", cPrimary()),
         card(prefList),
         label("STORAGE", cPrimary()),
@@ -139,4 +141,43 @@ internal fun MainActivity.prefRow(icon: String, name: String, sub: String, sw: c
     (sw.parent as? android.view.ViewGroup)?.removeView(sw)
     g.addView(sw, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
     return row
+}
+
+// ---------- Colour themes: a row of swatches (Classic + the Themes list) ----------
+internal fun MainActivity.themePicker(): View {
+    val current = prefs.getString("theme_id", Themes.CLASSIC) ?: Themes.CLASSIC
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
+    fun tile(id: String, name: String, bg1: Int, bg2: Int, cardC: Int, accent: Int) {
+        val selected = id == current
+        val swatch = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bg1, bg2)).apply {
+                cornerRadius = dp(Ui.R_FIELD).toFloat()
+                setStroke(dp(if (selected) 3 else 1), if (selected) cPrimary() else cBorder())
+            }
+            // a mini "card" and an accent dot so the swatch previews the theme
+            addView(View(context).apply { background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(cardC); setStroke(dp(1), (accent and 0x00FFFFFF) or 0x55000000) } },
+                android.widget.FrameLayout.LayoutParams(dp(44), dp(20), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(10) })
+            addView(View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) } },
+                android.widget.FrameLayout.LayoutParams(dp(16), dp(16), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), 0, dp(4), 0)
+            contentDescription = name + (if (selected) ", selected" else "")
+            addView(swatch, LinearLayout.LayoutParams(dp(72), dp(64)))
+            addView(TextView(context).apply {
+                text = name; textSize = 12f; gravity = Gravity.CENTER; typeface = if (selected) fontBodyMedium() else fontBody()
+                setTextColor(if (selected) cPrimary() else cOnVariant())
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+            setOnClickListener {
+                if (id == current) return@setOnClickListener
+                prefs.edit().putString("theme_id", id).apply()
+                AppCompatDelegate.setDefaultNightMode(savedNightMode())
+                recreate()
+            }
+        }
+        row.addView(col)
+    }
+    tile(Themes.CLASSIC, "Classic", 0xFF2B2B2B.toInt(), 0xFF2B2B2B.toInt(), 0xFF242424.toInt(), 0xFFC4B5FD.toInt())
+    Themes.all.forEach { tile(it.id, it.name, it.bg, it.bgEnd, if (it.glass) Themes.blend(it.card2, it.bg, 0.6f) else it.card, it.primary) }
+    return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
 }

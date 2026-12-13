@@ -120,10 +120,10 @@ internal fun MainActivity.showMultiCategoryDialog() {
             box.text = if (sel) "✓" else ""
             box.setTextColor(primaryText())
             box.background = if (sel) GradientDrawable().apply { setColor(primaryFill()); cornerRadius = dp(7).toFloat() }
-                else GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(7).toFloat(); setStroke(dp(2), if (isNight()) 0xFF6A6A6A.toInt() else cBorder()) }
+                else GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(7).toFloat(); setStroke(dp(2), if (pal() == null && isNight()) 0xFF6A6A6A.toInt() else cBorder()) }
             tv.setTextColor(if (sel) cPrimary() else cOnSurface())
             cnt.setTextColor(if (sel) cPrimary() else cOnVariant())
-            cnt.background = GradientDrawable().apply { setColor(if (isNight()) 0x22FFFFFF else 0x14000000); cornerRadius = dp(10).toFloat() }
+            cnt.background = GradientDrawable().apply { setColor(cSubtleFill()); cornerRadius = dp(10).toFloat() }
             row.background = if (sel) GradientDrawable().apply { setColor(cPrimaryContainer()); cornerRadius = dp(Ui.R_FIELD).toFloat() } else null
         }
         paint(); rows.add(::paint)
@@ -280,7 +280,7 @@ internal fun MainActivity.findPage(): ScrollView {
     filterField.layout.apply {
         setBoxCornerRadii(dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat())
         boxBackgroundColor = android.graphics.Color.TRANSPARENT
-        setBoxStrokeColor(if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
+        setBoxStrokeColor(cFieldStroke())
     }
     sugList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     emptyCard = LinearLayout(this).apply { layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(8) } }
@@ -662,13 +662,13 @@ internal fun MainActivity.patchAllInCategory() {
     if (st.patcher == null) return toast("Open a file first")
     val withCounts = cats.map { c -> c to st.suggestions.count { it.category == c } }.filter { it.second > 0 }
     if (withCounts.isEmpty()) return toast("No patchable suggestions found.")
-    MaterialAlertDialogBuilder(this).setTitle("Patch all in a category")
+    themedDialog().setTitle("Patch all in a category")
         .setItems(withCounts.map { "${it.first} • ${it.second}" }.toTypedArray()) { _, i ->
             val (cat, n) = withCounts[i]
             val list = st.suggestions.filter { it.category == cat }
             val preview = list.take(30).joinToString("\n") { "${it.cls}.${it.method}  →  ${it.patch()}" } +
                 if (list.size > 30) "\n… and ${list.size - 30} more" else ""
-            MaterialAlertDialogBuilder(this).setTitle("Patch all $n in $cat?")
+            themedDialog().setTitle("Patch all $n in $cat?")
                 .setMessage("Every one of these will be patched:\n\n$preview\n\nIf the game misbehaves, Start → Undo all reverts everything.")
                 .setPositiveButton("Patch all ($n)") { _, _ -> applyAllInCategory(list) }
                 .setNegativeButton("Cancel", null).show()
@@ -713,7 +713,7 @@ internal fun MainActivity.sendToBatch() {
         batchField.text = old + (if (old.isEmpty()) "" else "\n") + sb
         goPatch(2); toast("Added ${list.size} patch(es). Delete lines you do not want and tap Check first.")
     }
-    if (list.size > 100) MaterialAlertDialogBuilder(this).setTitle("Add ${list.size} patches?")
+    if (list.size > 100) themedDialog().setTitle("Add ${list.size} patches?")
         .setMessage("That is a lot. Narrow it with the search box or Category first, or add them all and delete lines you don't want.")
         .setPositiveButton("Add all") { _, _ -> add() }.setNegativeButton("Cancel", null).show()
     else add()

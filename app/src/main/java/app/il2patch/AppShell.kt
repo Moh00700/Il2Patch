@@ -23,7 +23,7 @@ internal fun MainActivity.buildUi(): View {
         setBackgroundColor(android.graphics.Color.TRANSPARENT) // cBg() lives on the outer frame
     }
     root.addView(header())
-    progress = LinearProgressIndicator(this).apply { isIndeterminate = true; visibility = View.INVISIBLE }
+    progress = LinearProgressIndicator(this).apply { isIndeterminate = true; visibility = View.INVISIBLE; setIndicatorColor(primaryFill()) }
     root.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     offsetField = newField("Function address (hex)", 1, true,
         "📌 Example: 1A2B3C — copy it from Find (RVA) or from Ghidra. Do NOT type a file offset here when RVA is ON.")
@@ -61,18 +61,19 @@ internal fun MainActivity.buildUi(): View {
         labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
         // Rounded-rectangle bar with a thin grey border; the selected tab gets a wide muted-purple pill.
         val night = isNightNow()
+        val pl = pal()
         background = GradientDrawable().apply {
-            setColor(if (night) 0xFF303030.toInt() else 0xF8FFFFFF.toInt())
+            setColor(pl?.card2 ?: if (night) 0xFF303030.toInt() else 0xF8FFFFFF.toInt())
             cornerRadius = dp(28).toFloat()
-            setStroke(dp(1), if (night) 0xFF777777.toInt() else 0xFFC9C5D0.toInt())
+            setStroke(dp(1), pl?.border ?: if (night) 0xFF777777.toInt() else 0xFFC9C5D0.toInt())
         }
-        itemActiveIndicatorColor = android.content.res.ColorStateList.valueOf(if (night) 0xFF5A5468.toInt() else 0xFFE3DDF5.toInt())
+        itemActiveIndicatorColor = android.content.res.ColorStateList.valueOf(pl?.let { Themes.blend(it.primary, it.card2, 0.3f) } ?: if (night) 0xFF5A5468.toInt() else 0xFFE3DDF5.toInt())
         itemActiveIndicatorWidth = dp(78); itemActiveIndicatorHeight = dp(40)
         itemPaddingTop = dp(10); itemPaddingBottom = dp(10)
-        val iconSel = if (night) 0xFFEBDDFF.toInt() else 0xFF3A33B8.toInt()
-        val iconUnsel = if (night) 0xFFBDBDBD.toInt() else 0xFF5A5A6A.toInt()
-        val labelSel = if (night) 0xFFFFFFFF.toInt() else 0xFF1C1B1F.toInt()
-        val labelUnsel = if (night) 0xFFBDBDBD.toInt() else 0xFF5A5A6A.toInt()
+        val iconSel = pl?.primary ?: if (night) 0xFFEBDDFF.toInt() else 0xFF3A33B8.toInt()
+        val iconUnsel = pl?.onVariant ?: if (night) 0xFFBDBDBD.toInt() else 0xFF5A5A6A.toInt()
+        val labelSel = pl?.onSurface ?: if (night) 0xFFFFFFFF.toInt() else 0xFF1C1B1F.toInt()
+        val labelUnsel = pl?.onVariant ?: if (night) 0xFFBDBDBD.toInt() else 0xFF5A5A6A.toInt()
         itemIconTintList = android.content.res.ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(iconSel, iconUnsel)
@@ -98,7 +99,7 @@ internal fun MainActivity.buildUi(): View {
     // header + pages + bottom nav) -> content on top. Gems fall from the
     // very top of the screen to the very bottom on EVERY tab.
     val full = FrameLayout(this).apply {
-        setBackgroundColor(cBg())
+        background = bgDrawable()
         addView(gemsView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }

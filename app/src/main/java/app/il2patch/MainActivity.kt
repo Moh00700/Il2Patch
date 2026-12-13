@@ -276,8 +276,9 @@ class MainActivity : AppCompatActivity() {
             // Same look as the Find fields: outlined, 14dp corners, no fill.
             layout.setBoxCornerRadii(dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat(), dp(Ui.R_FIELD).toFloat())
             layout.boxBackgroundColor = android.graphics.Color.TRANSPARENT
-            layout.setBoxStrokeColor(if (isNight()) 0xFF5A5A5A.toInt() else cBorder())
+            layout.setBoxStrokeColor(cFieldStroke())
             edit.setTextColor(cOnSurface().toInt()) // typed text: light gray in dark mode
+            tintEdit(edit)
             layout.setHintTextColor(android.content.res.ColorStateList.valueOf(cOnVariant().toInt()))
             if (mono) edit.typeface = fontMono() else edit.typeface = fontBody()
             if (lines > 1) {
@@ -313,10 +314,10 @@ class MainActivity : AppCompatActivity() {
         // THEME FIX: ONE source only — prefs "ui" key "night" (int). Do NOT call
         // Il2PatchTheme.applySavedTheme() here: it reads a different prefs file
         // (il2patch_settings / "theme") and overwrites this mode back to system.
-        AppCompatDelegate.setDefaultNightMode(prefs.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM))
+        AppCompatDelegate.setDefaultNightMode(savedNightMode())
         super.onCreate(savedInstanceState)
         applySystemBars()
-        window.decorView.setBackgroundColor(if ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt())
+        window.decorView.background = bgDrawable()
         work = File(filesDir, "work.bin")
         setContentView(buildUi())
         restore(savedInstanceState)

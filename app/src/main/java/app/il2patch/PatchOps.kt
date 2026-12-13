@@ -122,7 +122,7 @@ internal fun MainActivity.verifyLastPatch() {
         val now = p.read(e.off, e.new.size)
         val ok = now.contentEquals(e.new)
         ui {
-            MaterialAlertDialogBuilder(this).setTitle(if (ok) "✓ Verified — patch is in the file" else "✗ NOT in the file")
+            themedDialog().setTitle(if (ok) "✓ Verified — patch is in the file" else "✗ NOT in the file")
                 .setMessage("Address: 0x%X\n\nExpected:\n%s\n\nActually in file now:\n%s\n\n%s".format(e.off, Hex.fmt(e.new), Hex.fmt(now), if (ok) "The patch landed and is still there." else "Something changed the file after patching — re-apply it, or the file was reloaded."))
                 .setPositiveButton("OK", null).show()
         }
@@ -141,7 +141,7 @@ internal fun MainActivity.verifyAllPatches() {
             lines.add((if (ok) "✓ " else "✗ ") + "${e.label}  0x%X".format(e.off) + if (ok) "" else "  (file now holds ${Hex.fmt(now)})")
         }
         val msg = "Checked ${history.size} patch(es): $okN still in the file, ${history.size - okN} changed.\n\n" + lines.joinToString("\n")
-        ui { MaterialAlertDialogBuilder(this).setTitle(if (okN == history.size) "✓ All patches verified" else "⚠ Some patches changed").setMessage(msg).setPositiveButton("OK", null).show() }
+        ui { themedDialog().setTitle(if (okN == history.size) "✓ All patches verified" else "⚠ Some patches changed").setMessage(msg).setPositiveButton("OK", null).show() }
     }
 }
 
@@ -153,13 +153,13 @@ internal fun MainActivity.showDiff() {
         msg.append("${e.label}\n0x%X\n  was: ${Hex.fmt(e.old)}\n  now: ${Hex.fmt(e.new)}\n\n".format(e.off))
     }
     msg.append("Undo any single one from Start → Patch history, or Undo all to revert everything.")
-    MaterialAlertDialogBuilder(this).setTitle("All changes — original vs patched").setMessage(msg.toString()).setPositiveButton("OK", null).show()
+    themedDialog().setTitle("All changes — original vs patched").setMessage(msg.toString()).setPositiveButton("OK", null).show()
 }
 
 // 8. Compare — last patch, old vs new, side by side in a dialog.
 internal fun MainActivity.compareLastPatch() {
     val e = lastPatch ?: return toast("No patch yet this session")
-    MaterialAlertDialogBuilder(this).setTitle("Compare — ${e.label}")
+    themedDialog().setTitle("Compare — ${e.label}")
         .setMessage("Address: 0x%X\n\nOLD (before):\n%s\n\nNEW (after):\n%s\n\n%s".format(e.off, Hex.fmt(e.old), Hex.fmt(e.new), if (e.old.contentEquals(e.new)) "Identical — nothing actually changed." else "Bytes differ — the patch landed."))
         .setPositiveButton("OK", null).show()
 }
@@ -413,7 +413,7 @@ internal fun MainActivity.doFind() {
             if (hits.isEmpty()) searchResult.text = "No matches."
             else {
                 searchResult.text = labels.joinToString("\n")
-                MaterialAlertDialogBuilder(this).setTitle("${hits.size} match(es), tap to use")
+                themedDialog().setTitle("${hits.size} match(es), tap to use")
                     .setItems(labels.toTypedArray()) { _, i ->
                         val f = hits[i]; val v = e?.toVaddr(f)
                         val use = if (rvaSwitch.isChecked && v != null) v else f
@@ -442,7 +442,7 @@ internal fun MainActivity.confirmUndoAll() {
     val p = st.patcher ?: return toast("Open a file first")
     val n = p.journal.size
     if (n == 0) return toast("Nothing to undo")
-    MaterialAlertDialogBuilder(this).setTitle("Undo all $n change(s)?")
+    themedDialog().setTitle("Undo all $n change(s)?")
         .setMessage("Every patch made in this session will be reverted to the original bytes.")
         .setPositiveButton("Undo all") { _, _ -> undo(true) }
         .setNegativeButton("Cancel", null).show()

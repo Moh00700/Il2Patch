@@ -67,8 +67,10 @@ class Il2PatchApp : Application() {
         // Old code read "il2patch_settings" / string "theme" here — a SECOND source that
         // MainActivity then overwrote a moment later, so the app could flash the wrong
         // theme for one frame on launch. Now both read the same value.
-        val mode = instance.getSharedPreferences("ui", Context.MODE_PRIVATE)
-            .getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        val ui = instance.getSharedPreferences("ui", Context.MODE_PRIVATE)
+        val themed = Themes.byId(ui.getString("theme_id", Themes.CLASSIC))
+        val mode = if (themed != null) (if (themed.dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO)
+            else ui.getInt("night", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         AppCompatDelegate.setDefaultNightMode(mode)
     }
 

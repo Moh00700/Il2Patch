@@ -43,7 +43,7 @@ internal fun MainActivity.updateImportButtons() {
 }
 
 internal fun MainActivity.closeFiles() {
-    MaterialAlertDialogBuilder(this).setTitle("Close loaded files?")
+    themedDialog().setTitle("Close loaded files?")
         .setMessage("Patches that were not saved to a file or built into an APK are lost. Your backups stay.")
         .setPositiveButton("Close") { _, _ ->
             bg {
@@ -151,10 +151,10 @@ internal fun MainActivity.restoreBackup() {
         "$stamp\n$nm  (${f.length() / (1024 * 1024)} MB)"
     }.toTypedArray()
     val totalMb = list.sumOf { it.length() } / (1024 * 1024)
-    MaterialAlertDialogBuilder(this).setTitle("Backups — $totalMb MB used")
+    themedDialog().setTitle("Backups — $totalMb MB used")
         .setItems(labels) { _, i ->
             val f = list[i]
-            MaterialAlertDialogBuilder(this).setTitle(f.name.removeSuffix(".bak"))
+            themedDialog().setTitle(f.name.removeSuffix(".bak"))
                 .setPositiveButton("Restore") { _, _ -> if (st.patcher == null) toast("Open a file first, then restore") else restoreBackupFile(f) }
                 .setNegativeButton("Delete") { _, _ ->
                     if (f.delete()) { toast("Backup deleted"); if (backupFile == f) backupFile = null } else toast("Could not delete it")
@@ -162,7 +162,7 @@ internal fun MainActivity.restoreBackup() {
                 .setNeutralButton("Cancel", null).show()
         }
         .setNeutralButton("Delete all") { _, _ ->
-            MaterialAlertDialogBuilder(this).setTitle("Delete all backups?").setMessage("This frees $totalMb MB. Restore will no longer be possible until you load a file again.")
+            themedDialog().setTitle("Delete all backups?").setMessage("This frees $totalMb MB. Restore will no longer be possible until you load a file again.")
                 .setPositiveButton("Delete all") { _, _ -> list.forEach { it.delete() }; backupFile = null; toast("All backups deleted") }
                 .setNegativeButton("Cancel", null).show()
         }
@@ -439,7 +439,7 @@ internal fun MainActivity.buildApk() {
 
 // After Build patched APK: offer Install (single APK) and Share straight away.
 internal fun MainActivity.showBuiltDialog(uri: Uri, isBundle: Boolean) {
-    val b = MaterialAlertDialogBuilder(this).setTitle(if (isBundle) "Patched bundle saved" else "Patched APK saved")
+    val b = themedDialog().setTitle(if (isBundle) "Patched bundle saved" else "Patched APK saved")
         .setMessage(if (isBundle) "Install it with a split-APK installer such as SAI. Uninstall the original game first (the signature differs)."
                     else "Uninstall the original game first (the signature differs), then tap Install.")
         .setNegativeButton("Done", null)
