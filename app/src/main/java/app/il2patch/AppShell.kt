@@ -59,25 +59,20 @@ internal fun MainActivity.buildUi(): View {
         inflateMenu(R.menu.nav)
         menu.removeItem(R.id.nav_log) // Settings stays, Log is removed
         labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
-        // Demo bottom bar: outlined dark pill. Selected tab gets a MUTED purple pill
-        // (#6B5F7D in the demo) behind its icon, not bright lavender.
+        // Rounded-rectangle bar with a thin grey border; the selected tab gets a wide muted-purple pill.
+        val night = isNightNow()
         background = GradientDrawable().apply {
-            setColor(if (isNightNow()) 0xFF202020.toInt() else 0xF8FFFFFF.toInt())
-            cornerRadius = dp(32).toFloat()
-            setStroke(dp(1), (cPrimary() and 0x00FFFFFF) or 0x40000000) // faint violet edge instead of a plain grey one
+            setColor(if (night) 0xFF303030.toInt() else 0xF8FFFFFF.toInt())
+            cornerRadius = dp(28).toFloat()
+            setStroke(dp(1), if (night) 0xFF777777.toInt() else 0xFFC9C5D0.toInt())
         }
-        // A deeper violet pill, a little wider and taller than the default, so the active tab is easy to spot.
-        itemActiveIndicatorColor = android.content.res.ColorStateList.valueOf(if (isNightNow()) 0xFF4A3F7A.toInt() else 0xFFDDD3FF.toInt())
-        itemActiveIndicatorWidth = dp(72); itemActiveIndicatorHeight = dp(36)
+        itemActiveIndicatorColor = android.content.res.ColorStateList.valueOf(if (night) 0xFF5A5468.toInt() else 0xFFE3DDF5.toInt())
+        itemActiveIndicatorWidth = dp(78); itemActiveIndicatorHeight = dp(40)
         itemPaddingTop = dp(10); itemPaddingBottom = dp(10)
-        // BUG FIX (screenshot): icon and label live on DIFFERENT backgrounds.
-        // Icon sits on the lavender pill -> dark icon. Label sits on the dark-gray
-        // nav bar -> light-gray label. Using one colour for both made the
-        // selected label near-black on dark gray = invisible ("Start").
-        val iconSel = if (isNightNow()) 0xFFF1E8FF.toInt() else 0xFF3A33B8.toInt() // bright icon on the violet pill
-        val iconUnsel = if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt()
-        val labelSel = cPrimary() // the active label takes the accent colour
-        val labelUnsel = if (isNightNow()) 0xFFBFBFBF.toInt() else 0xFF5A5A6A.toInt()
+        val iconSel = if (night) 0xFFEBDDFF.toInt() else 0xFF3A33B8.toInt()
+        val iconUnsel = if (night) 0xFFBDBDBD.toInt() else 0xFF5A5A6A.toInt()
+        val labelSel = if (night) 0xFFFFFFFF.toInt() else 0xFF1C1B1F.toInt()
+        val labelUnsel = if (night) 0xFFBDBDBD.toInt() else 0xFF5A5A6A.toInt()
         itemIconTintList = android.content.res.ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(iconSel, iconUnsel)
@@ -86,7 +81,7 @@ internal fun MainActivity.buildUi(): View {
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(labelSel, labelUnsel)
         )
-        itemTextAppearanceActive = MR.style.TextAppearance_Material3_LabelMedium
+        itemTextAppearanceActive = MR.style.TextAppearance_Material3_LabelLarge
         itemTextAppearanceInactive = MR.style.TextAppearance_Material3_LabelMedium
         elevation = dp(8).toFloat()
         setOnItemSelectedListener { item ->
