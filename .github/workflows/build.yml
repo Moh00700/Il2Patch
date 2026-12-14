@@ -2,6 +2,15 @@ name: Build Il2Patch
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'What to do with this build'
+        type: choice
+        default: test
+        options:
+          - test        # build and keep the APK as a download in this run only. Nobody else sees it.
+          - prerelease  # also publish a GitHub pre-release (the in-app updater ignores pre-releases)
+          - release     # public release: every user is offered it
 
 permissions:
   contents: write
@@ -63,11 +72,20 @@ jobs:
       - name: Create checksum file
         run: sha256sum "Il2Patch-v1.0.${{ github.run_number }}.apk" > SHA256SUMS.txt
 
+      - name: Test build summary
+        if: inputs.publish == 'test'
+        run: |
+          echo "### Test build v1.0.${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Not published. Download the APK from **Artifacts** at the bottom of this page, install it and try it." >> "$GITHUB_STEP_SUMMARY"
+          echo "When it works, run the workflow again with **release**." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Create Release
+        if: inputs.publish == 'prerelease' || inputs.publish == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Il2Patch v1.0.${{ github.run_number }}
+          prerelease: ${{ inputs.publish == 'prerelease' }}
           files: |
             Il2Patch-v1.0.${{ github.run_number }}.apk
             SHA256SUMS.txt

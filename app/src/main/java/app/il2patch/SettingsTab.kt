@@ -222,38 +222,52 @@ internal fun MainActivity.prefRow(icon: String, name: String, sub: String, sw: c
 }
 
 // ---------- Colour themes: a row of swatches (Classic + the Themes list) ----------
+/** A round theme swatch: top half = page background, bottom-left = card, bottom-right = accent. Selected gets a ring and a tick. */
+private class ThemeDot(context: android.content.Context, val bg1: Int, val bg2: Int, val card: Int, val accent: Int,
+                       val selected: Boolean, val ring: Int, val tickColor: Int, val edge: Int) : View(context) {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val d = resources.displayMetrics.density
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val cx = width / 2f; val cy = height / 2f
+        val r = minOf(width, height) / 2f - 4f * d
+        val clip = android.graphics.Path().apply { addCircle(cx, cy, r, android.graphics.Path.Direction.CW) }
+        canvas.save(); canvas.clipPath(clip)
+        p.style = android.graphics.Paint.Style.FILL
+        p.shader = android.graphics.LinearGradient(cx - r, cy - r, cx + r, cy, bg1, bg2, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(cx - r, cy - r, cx + r, cy, p)
+        p.shader = null
+        p.color = card; canvas.drawRect(cx - r, cy, cx, cy + r, p)
+        p.color = accent; canvas.drawRect(cx, cy, cx + r, cy + r, p)
+        canvas.restore()
+        p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 1f * d; p.color = edge
+        canvas.drawCircle(cx, cy, r, p)
+        if (selected) {
+            p.strokeWidth = 3f * d; p.color = ring
+            canvas.drawCircle(cx, cy, r + 3f * d, p)
+            p.style = android.graphics.Paint.Style.FILL; p.color = ring
+            canvas.drawCircle(cx, cy, r * 0.38f, p)
+            p.color = tickColor; p.textSize = r * 0.55f; p.textAlign = android.graphics.Paint.Align.CENTER; p.isFakeBoldText = true
+            canvas.drawText("\u2713", cx, cy + r * 0.19f, p)
+        }
+    }
+}
+
 internal fun MainActivity.themePicker(): View {
     val current = prefs.getString("theme_id", Themes.CLASSIC) ?: Themes.CLASSIC
-    val perRow = 3
-    val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, 0) }
+    val perRow = 5
+    val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, 0) }
     var rowView: LinearLayout? = null
     var inRow = 0
-    fun tile(id: String, name: String, bg1: Int, bg2: Int, cardC: Int, accent: Int, line: Int) {
+    fun dot(id: String, name: String, bg1: Int, bg2: Int, card: Int, accent: Int) {
         val selected = id == current
-        val swatch = android.widget.FrameLayout(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bg1, bg2)).apply {
-                cornerRadius = dp(Ui.R_FIELD).toFloat()
-                setStroke(dp(if (selected) 3 else 1), if (selected) cPrimary() else cBorder())
-            }
-            // a mini phone: a card with two text lines, an accent button and a bottom bar with the accent pill
-            fun block(w: Int, h: Int, color: Int, radius: Int, gravity: Int, top: Int = 0, bottom: Int = 0) = addView(View(context).apply {
-                background = GradientDrawable().apply { cornerRadius = dp(radius).toFloat(); setColor(color) }
-            }, android.widget.FrameLayout.LayoutParams(dp(w), dp(h), gravity).apply { topMargin = dp(top); bottomMargin = dp(bottom) })
-            block(54, 34, cardC, 8, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = 10)
-            block(34, 4, (line and 0x00FFFFFF) or 0xCC000000.toInt(), 2, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = 17)
-            block(24, 4, (line and 0x00FFFFFF) or 0x77000000, 2, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = 27)
-            block(54, 14, accent, 7, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = 52)
-            block(60, 16, cardC, 8, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, bottom = 6)
-            block(18, 8, accent, 4, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, bottom = 10)
-        }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             contentDescription = name + (if (selected) ", selected" else "")
-            addView(swatch, LinearLayout.LayoutParams(dp(76), dp(100)))
+            addView(ThemeDot(context, bg1, bg2, card, accent, selected, cPrimary(), primaryText(), cBorder()), LinearLayout.LayoutParams(dp(52), dp(52)))
             addView(TextView(context).apply {
-                text = name; textSize = 12f; gravity = Gravity.CENTER; typeface = if (selected) fontBodyMedium() else fontBody()
-                setTextColor(if (selected) cPrimary() else cOnVariant())
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+                text = name; textSize = 11f; gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                typeface = if (selected) fontBodyMedium() else fontBody(); setTextColor(if (selected) cPrimary() else cOnVariant())
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(2) })
             setOnClickListener {
                 if (id == current) return@setOnClickListener
                 prefs.edit().putString("theme_id", id).apply()
@@ -262,15 +276,14 @@ internal fun MainActivity.themePicker(): View {
             }
         }
         if (inRow == 0) {
-            rowView = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(12)) }
+            rowView = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(8)) }
             grid.addView(rowView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         rowView!!.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         inRow = (inRow + 1) % perRow
     }
-    tile(Themes.CLASSIC, "Classic", 0xFF2B2B2B.toInt(), 0xFF2B2B2B.toInt(), 0xFF242424.toInt(), 0xFFC4B5FD.toInt(), 0xFFE8E8E8.toInt())
-    Themes.all.forEach { tile(it.id, it.name, it.bg, it.bgEnd, if (it.glass) Themes.blend(it.card2, it.bg, 0.6f) else it.card, it.primary, it.onSurface) }
-    // pad the last row so its tiles keep the same width as the others
+    dot(Themes.CLASSIC, "Classic", 0xFF2B2B2B.toInt(), 0xFF2B2B2B.toInt(), 0xFF303030.toInt(), 0xFFC4B5FD.toInt())
+    Themes.all.forEach { dot(it.id, it.name, it.bg, it.bgEnd, if (it.glass) Themes.blend(it.card2, it.bg, 0.6f) else it.card2, it.primary) }
     while (inRow != 0) { rowView!!.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); inRow = (inRow + 1) % perRow }
     return grid
 }
