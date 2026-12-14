@@ -155,7 +155,7 @@ internal fun MainActivity.showUpdateDialog(tag: String, notes: String, apkUrl: S
         dialog.dismiss()
         if (apkUrl == null) { openUrl("https://github.com/Moh00700/Il2Patch/releases/latest"); return@setOnClickListener }
         if (!apkUrl.startsWith("https://github.com/Moh00700/Il2Patch/releases/download/")) { openUrl(apkUrl); return@setOnClickListener }
-        downloadUpdate(tag, apkUrl)
+        startUpdateDownload(tag, apkUrl)
     }
     // Later = snooze until tomorrow (same-day silent checks skip it, manual still works).
     later.setOnClickListener {

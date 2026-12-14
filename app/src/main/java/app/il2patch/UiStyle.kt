@@ -120,6 +120,17 @@ internal fun MainActivity.tintEdit(e: android.widget.EditText) {
     }
 }
 
+// ---- Display and behaviour switches (Settings) ----
+internal fun MainActivity.hapticOn(): Boolean = prefs.getBoolean("haptic", true)
+internal fun MainActivity.compactOn(): Boolean = prefs.getBoolean("compact", false)
+internal fun MainActivity.noAnimOn(): Boolean = prefs.getBoolean("no_anim", false)
+internal fun MainActivity.fontPct(): Int = prefs.getInt("font_pct", 100).coerceIn(80, 130)
+
+/** A light tick when haptics are on. */
+internal fun MainActivity.tick(v: View) {
+    if (hapticOn()) v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+}
+
 // Small colours that used to be hard-coded in several files. Classic returns the original values.
 internal fun MainActivity.cFieldStroke(): Int = if (pal() == null && isNight()) 0xFF5A5A5A.toInt() else cBorder()
 internal fun MainActivity.cChipText(): Int = pal()?.onSurface ?: if (isNightNow()) 0xFFE8E8E8.toInt() else 0xFF1E1B2E.toInt()
@@ -145,6 +156,12 @@ internal fun MainActivity.applySystemBars() {
     @Suppress("DEPRECATION")
     window.decorView.systemUiVisibility = if (night) flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
         else flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+    // Full screen (Settings): hide the status bar; a swipe from the top shows it briefly.
+    val bars = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+    if (prefs.getBoolean("fullscreen", false)) {
+        bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+    } else bars.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
 }
 
 internal fun MainActivity.isNightNow(): Boolean =

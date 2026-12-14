@@ -142,7 +142,7 @@ Tap **Check** first: it only tests the list and changes nothing. Then tap **Appl
 | **Theme** | System / Dark / Light. |
 | **Saving** | ON (default) = each patch is written **straight into the original `.so` you picked**. OFF = your original stays untouched until you tap Save a copy. Only affects `.so` files. APKs change only when you tap Build patched APK. If the file is read-only, changes stay in the app. **Backups** on the Start tab can put the original back. |
 | **Patch defaults** | Use RVA by default. |
-| **Falling effects** | Turn the falling gems / coins animation on or off. |
+| **Falling effects** | Turn the falling gems animation on or off. |
 | **Clear cache** | Deletes metadata and APK copies the app keeps. Game saves are not touched. |
 | **Copy diagnostics** | Copies the app version, device, file names, the last analyser report and the recent log, for a bug report. |
 | **Open-source licences** | Shows the licences of the libraries and fonts the app uses. |

@@ -87,7 +87,7 @@ internal fun MainActivity.buildUi(): View {
         elevation = dp(8).toFloat()
         setOnItemSelectedListener { item ->
             val i = navIds.indexOf(item.itemId)
-            if (i >= 0 && i != curPage) { nav.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); go(i) }; true
+            if (i >= 0 && i != curPage) { if (hapticOn()) nav.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); go(i) }; true
         }
     }
     val navWrap = FrameLayout(this).apply {
@@ -116,7 +116,7 @@ internal fun MainActivity.go(i: Int, animate: Boolean = true) {
         else { gemsView.stop(); gemsView.visibility = View.GONE }
     }
     pages.forEachIndexed { j, p ->
-        if (j == i) { p.visibility = View.VISIBLE; if (animate && j != old) p.enter() }
+        if (j == i) { p.visibility = View.VISIBLE; if (animate && !noAnimOn() && j != old) p.enter() }
         else { p.animate().cancel(); p.visibility = View.GONE }
     }
     if (nav.selectedItemId != navIds[i]) nav.selectedItemId = navIds[i]

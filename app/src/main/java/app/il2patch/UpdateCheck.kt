@@ -25,7 +25,11 @@ internal fun MainActivity.checkForUpdate(silent: Boolean) {
     // you opened the app once before a release existed, every later open that
     // day skipped the check. Now it's only marked AFTER a successful fetch.
     val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-    if (silent && prefs.getString("last_update_check", "") == today) return
+    if (silent) {
+        val freq = prefs.getInt("upd_freq", 1) // 0 = every time the app opens, 1 = once a day, 2 = only when I tap Check
+        if (freq == 2) return
+        if (freq == 1 && prefs.getString("last_update_check", "") == today) return
+    }
     bg {
         try {
             val conn = java.net.URL("https://api.github.com/repos/Moh00700/Il2Patch/releases/latest").openConnection() as java.net.HttpURLConnection
@@ -69,6 +73,21 @@ internal fun MainActivity.signerHashes(info: android.content.pm.PackageInfo?): S
 
 // Downloads the release APK ourselves and installs it only if it is Il2Patch signed with the SAME key
 // as the installed app, so a tampered release can never be offered for install.
+/** True when the current connection is mobile data or otherwise metered. */
+internal fun MainActivity.onMeteredNetwork(): Boolean = try {
+    (getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered
+} catch (_: Exception) { false }
+
+/** Starts the download, but asks first when "Download updates on Wi-Fi only" is on and we are on mobile data. */
+internal fun MainActivity.startUpdateDownload(tag: String, apkUrl: String) {
+    if (prefs.getBoolean("wifi_only", false) && onMeteredNetwork()) {
+        themedDialog().setTitle("Mobile data in use")
+            .setMessage("Wi-Fi only is on for update downloads, and you are not on Wi-Fi. Download anyway?")
+            .setPositiveButton("Download anyway") { _, _ -> downloadUpdate(tag, apkUrl) }
+            .setNegativeButton("Wait for Wi-Fi", null).show()
+    } else downloadUpdate(tag, apkUrl)
+}
+
 internal fun MainActivity.downloadUpdate(tag: String, apkUrl: String) {
     val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
     var dl: DownloadUi? = null

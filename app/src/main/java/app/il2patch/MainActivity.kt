@@ -50,6 +50,8 @@ class MainActivity : AppCompatActivity() {
         internal const val REQ_IMPORT_PRESET = 12
         internal const val REQ_EXPORT_SMART = 13
         internal const val REQ_IMPORT_SMART = 14
+        internal const val REQ_EXPORT_SETTINGS = 15
+        internal const val REQ_IMPORT_SETTINGS = 16
     }
 
     internal val st = AppState
@@ -184,7 +186,7 @@ class MainActivity : AppCompatActivity() {
     // and bottom nav, so gems fall top-to-bottom across the full screen, not
     // just inside one tab's body. Gems are NEVER drawn over cards/text/tabs:
     // the content sits on top of GemsView, and the cards are opaque, so gems
-    // only peek through the gaps between cards. ~45 gems / coins / diamonds.
+    // only peek through the gaps between cards. ~45 gems / diamonds.
     // Gem lives at MainActivity level — Kotlin forbids ANY class declared
     // inside an inner class, so it cannot live inside GemsView.
     internal class Gem(var x: Float, var y: Float, var size: Float, var speed: Float,
@@ -194,16 +196,15 @@ class MainActivity : AppCompatActivity() {
     internal inner class GemsView(context: android.content.Context) : View(context) {
         private val gems = ArrayList<Gem>()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f }
-        private var running = false
+            private var running = false
         private val tick = object : Runnable {
             override fun run() {
                 if (!running) return
                 update(); invalidate(); postDelayed(this, 32)
             }
         }
-        // 0 = diamond (clear), 1 = coin (gold), 2 = gem purple, 3 = gem teal
-        private val palette = listOf(0xFFE8E8FF.toInt() to 95, 0xFFFFC94D.toInt() to 95, 0xFFB388FF.toInt() to 110, 0xFF5EEAD4.toInt() to 110)
+        // 0 = diamond (clear), 1 = gem purple, 2 = gem teal (no coins)
+        private val palette = listOf(0xFFE8E8FF.toInt() to 95, 0xFFB388FF.toInt() to 110, 0xFF5EEAD4.toInt() to 110)
         private fun spawn(initial: Boolean): Gem {
             val w = width.coerceAtLeast(1).toFloat(); val h = height.coerceAtLeast(1).toFloat()
             val (col, al) = palette[Random.nextInt(palette.size)]
@@ -239,12 +240,7 @@ class MainActivity : AppCompatActivity() {
                 paint.color = g.color; paint.alpha = (g.alpha * twinkle).toInt()
                 canvas.save(); canvas.translate(g.x, g.y); canvas.rotate(g.rot)
                 when (g.type) {
-                    1 -> { // gold coin: circle + inner ring
-                        canvas.drawCircle(0f, 0f, g.size, paint)
-                        stroke.color = 0xFFB8860B.toInt(); stroke.alpha = (g.alpha * twinkle).toInt()
-                        canvas.drawCircle(0f, 0f, g.size * 0.55f, stroke)
-                    }
-                    2, 3 -> { // gem: teardrop / hexagon-ish diamond
+                    1, 2 -> { // gem: teardrop / hexagon-ish diamond
                         val path = Path().apply {
                             moveTo(0f, -g.size); lineTo(g.size * 0.7f, 0f); lineTo(0f, g.size)
                             lineTo(-g.size * 0.7f, 0f); close()
@@ -316,6 +312,7 @@ class MainActivity : AppCompatActivity() {
         // (il2patch_settings / "theme") and overwrites this mode back to system.
         AppCompatDelegate.setDefaultNightMode(savedNightMode())
         super.onCreate(savedInstanceState)
+        UiFlags.noAnim = noAnimOn()
         applySystemBars()
         window.decorView.background = bgDrawable()
         work = File(filesDir, "work.bin")
@@ -332,6 +329,23 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var updateStatusText: TextView
 
     override fun onPause() { if (::gemsView.isInitialized) gemsView.stop(); super.onPause() } // gems: stop when backgrounded — was animating (and burning battery) behind other apps
+
+    // Text size: Settings > Text size scales every sp value by this percentage on top of the system font size.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val pct = newBase.getSharedPreferences("ui", MODE_PRIVATE).getInt("font_pct", 100).coerceIn(80, 130)
+        if (pct == 100) return super.attachBaseContext(newBase)
+        val cfg = Configuration(newBase.resources.configuration)
+        cfg.fontScale = android.content.res.Resources.getSystem().configuration.fontScale * pct / 100f
+        super.attachBaseContext(newBase.createConfigurationContext(cfg))
+    }
+
+    override fun applyOverrideConfiguration(overrideConfiguration: Configuration?) {
+        val pct = getSharedPreferences("ui", MODE_PRIVATE).getInt("font_pct", 100).coerceIn(80, 130)
+        if (overrideConfiguration != null && pct != 100) {
+            overrideConfiguration.fontScale = android.content.res.Resources.getSystem().configuration.fontScale * pct / 100f
+        }
+        super.applyOverrideConfiguration(overrideConfiguration)
+    }
 
     override fun onResume() { super.onResume(); applySystemBars(); if (gemsEnabled && ::gemsView.isInitialized) { gemsView.visibility = View.VISIBLE; gemsView.start() } }
 
@@ -454,6 +468,27 @@ class MainActivity : AppCompatActivity() {
             REQ_IMPORT_PROFILE -> bg {
                 val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
                 ui { importProfileJson(text) }
+            }
+            REQ_EXPORT_SETTINGS -> bg {
+                val text = SettingsBackup.export(prefs.all, appVersion())
+                (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                toast("Settings backed up")
+            }
+            REQ_IMPORT_SETTINGS -> bg {
+                val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
+                val entries = SettingsBackup.parse(text) ?: return@bg toast("That is not an Il2Patch settings backup")
+                val e = prefs.edit()
+                for ((k, v) in entries) {
+                    when (v) {
+                        is Boolean -> e.putBoolean(k, v)
+                        is Int -> e.putInt(k, v)
+                        is Long -> e.putLong(k, v)
+                        is Float -> e.putFloat(k, v)
+                        is String -> e.putString(k, v)
+                    }
+                }
+                e.apply()
+                ui { toast("Settings restored (" + entries.size + " items)"); recreate() }
             }
             REQ_EXPORT_SMART -> {
                 val j = pendingSmartExport ?: return

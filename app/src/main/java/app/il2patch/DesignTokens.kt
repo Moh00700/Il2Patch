@@ -24,3 +24,8 @@ internal object Ui {
     const val TEXT_SMALL = 12.5f
     const val TEXT_MONO = 13f
 }
+
+/** Display switches read by plain View extensions (set from MainActivity.onCreate and Settings). */
+internal object UiFlags {
+    @JvmField var noAnim = false
+}

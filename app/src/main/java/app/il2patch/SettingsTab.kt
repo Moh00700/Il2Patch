@@ -47,18 +47,91 @@ internal fun MainActivity.settingsPage(): ScrollView {
     val prefList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     listOf(
         prefRow("#", "Use RVA by default", "Find and Patch treat addresses as RVAs, not raw file offsets", rva),
-        prefRow("💎🪙", "Falling effects", "Gems and coins drifting in the background", effects),
+        prefRow("💎", "Falling effects", "Diamonds and gems drifting in the background", effects),
         prefRow("💾", "Save changes straight to the file", "ON writes every patch at once. OFF keeps patches in memory until you save. Only affects .so files; an APK changes only when you build it.", autoSwitch)
     ).forEachIndexed { i, r -> if (i > 0) prefList.addView(aboutDivider()); prefList.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+
+    // Motion & feel: haptics, animations and density
+    val feelList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    listOf(
+        prefRow("📳", "Haptic feedback", "A light tap on buttons and when you switch tabs", prefSwitch("haptic", true) { if (it) tick(feelList) }),
+        prefRow("🚫", "Disable animations", "Pages and buttons change instantly", prefSwitch("no_anim", false) { UiFlags.noAnim = it }),
+        prefRow("📏", "Compact mode", "Tighter cards and spacing, so more fits on screen", prefSwitch("compact", false) { recreate() }),
+        prefRow("⛶", "Full screen", "Hides the status bar while Il2Patch is open. Swipe down from the top to peek at it", prefSwitch("fullscreen", false) { applySystemBars() })
+    ).forEachIndexed { i, r -> if (i > 0) feelList.addView(aboutDivider()); feelList.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+
+    // Performance preset: one tap sets the effects and animation switches
+    val perfButtons = ArrayList<MaterialButton>()
+    val perfRow = singleChipRow(listOf("Auto", "Lite", "Balanced"), perfButtons, prefs.getInt("perf", 0).coerceIn(0, 2), { i ->
+        val lowRam = (getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
+        val lite = i == 1 || (i == 0 && lowRam)
+        prefs.edit().putInt("perf", i).putBoolean("gems", !lite).putBoolean("no_anim", lite).apply()
+        recreate()
+    }, topMargin = 12)
+
+    // Updates
+    val freqButtons = ArrayList<MaterialButton>()
+    val freqRow = singleChipRow(listOf("Every open", "Daily", "Manual"), freqButtons, prefs.getInt("upd_freq", 1).coerceIn(0, 2), { i ->
+        prefs.edit().putInt("upd_freq", i).apply()
+    }, topMargin = 12)
+    val wifiRow = prefRow("📶", "Download updates on Wi-Fi only", "Asks before downloading on mobile data", prefSwitch("wifi_only", false) {})
+
+    // Text size
+    val sizeLabel = TextView(this).apply { text = fontPct().toString() + "%"; typeface = fontBodyMedium(); textSize = 14f; setTextColor(cPrimary()); gravity = Gravity.CENTER }
+    val sizeSlider = com.google.android.material.slider.Slider(this).apply {
+        valueFrom = 80f; valueTo = 130f; stepSize = 5f; value = fontPct().toFloat()
+        trackActiveTintList = android.content.res.ColorStateList.valueOf(cPrimary())
+        thumbTintList = android.content.res.ColorStateList.valueOf(cPrimary())
+        trackInactiveTintList = android.content.res.ColorStateList.valueOf((cPrimary() and 0x00FFFFFF) or 0x33000000)
+        haloTintList = android.content.res.ColorStateList.valueOf((cPrimary() and 0x00FFFFFF) or 0x33000000)
+        addOnChangeListener { _, v, _ -> sizeLabel.text = v.toInt().toString() + "%" }
+        addOnSliderTouchListener(object : com.google.android.material.slider.Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: com.google.android.material.slider.Slider) {}
+            override fun onStopTrackingTouch(slider: com.google.android.material.slider.Slider) {
+                val pct = slider.value.toInt()
+                if (pct != fontPct()) { prefs.edit().putInt("font_pct", pct).apply(); recreate() }
+            }
+        })
+    }
+    val sizeEnds = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(hint("Compact"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(sizeLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(hint("Large").apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
+    // Backup and recovery
+    val backupRow = row(btn("Back up settings", 0) { createDoc(MainActivity.REQ_EXPORT_SETTINGS, "application/json", "il2patch_settings.json") },
+        btn("Restore", 1) { pickText(MainActivity.REQ_IMPORT_SETTINGS) }).top(12)
+    val resetRow = aboutRow("♻️", "Reset all settings", aboutSub("Theme, text size and switches go back to default. Profiles and presets are kept.")) {
+        themedDialog().setTitle("Reset all settings?")
+            .setMessage("Appearance, behaviour and update options return to their defaults. Your profiles, presets and favourites are not touched.")
+            .setPositiveButton("Reset") { _, _ ->
+                val e = prefs.edit(); SettingsBackup.SETTING_KEYS.forEach { e.remove(it) }; e.apply()
+                UiFlags.noAnim = false
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+                recreate()
+            }.setNegativeButton("Cancel", null).show()
+    }
 
     val updateStatus = hint("Checks GitHub Releases for a newer build.").also { updateStatusText = it }
     return page(
         label("APPEARANCE", cPrimary()),
         card(title("Theme"), subtitle(if (pal() == null) "Classic follows System / Dark / Light" else "Colour theme: " + pal()!!.name), themeTiles, themeRow),
+        card(title("Text size"), subtitle("Scales all text in the app"), sizeSlider, sizeEnds),
+        card(title("Performance"), subtitle("Auto picks Lite on low-memory phones. Lite turns off falling effects and animations."), perfRow),
         label("PREFERENCES", cPrimary()),
         card(prefList),
+        label("MOTION & FEEL", cPrimary()),
+        card(feelList),
+        label("UPDATES", cSuccess()),
+        card(title("Check for updates"), subtitle("When Il2Patch looks for a new version"), freqRow, wifiRow.top(8)),
+        label("BACKUP", cPrimary()),
+        card(callout("🔒", "Your data stays on this phone. A backup is one small .json file with your settings, profiles and presets. No game files are included."), backupRow),
         label("STORAGE", cPrimary()),
         card(aboutRow("🧹", "Clear cache", aboutSub("Removes the copies of metadata and APKs the app made")) { clearCache() }),
+        label("RECOVERY", cWarning()),
+        card(resetRow),
         label("ABOUT", cPrimary()),
         aboutCard(updateStatus)
     )
@@ -82,8 +155,8 @@ internal fun MainActivity.aboutRow(icon: String, name: String, sub: View, onClic
     val sel = android.util.TypedValue()
     theme.resolveAttribute(android.R.attr.selectableItemBackground, sel, true)
     return LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
-        setPadding(dp(4), dp(8), dp(4), dp(8)); setBackgroundResource(sel.resourceId)
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(if (compactOn()) 46 else 56)
+        setPadding(dp(4), dp(if (compactOn()) 4 else 8), dp(4), dp(if (compactOn()) 4 else 8)); setBackgroundResource(sel.resourceId)
         addView(TextView(context).apply {
             text = icon; textSize = 16f; gravity = Gravity.CENTER
             background = GradientDrawable().apply { cornerRadius = dp(Ui.R_CONTROL).toFloat(); setColor((cPrimary() and 0x00FFFFFF) or 0x1F000000) }
@@ -147,23 +220,28 @@ internal fun MainActivity.prefRow(icon: String, name: String, sub: String, sw: c
 internal fun MainActivity.themePicker(): View {
     val current = prefs.getString("theme_id", Themes.CLASSIC) ?: Themes.CLASSIC
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
-    fun tile(id: String, name: String, bg1: Int, bg2: Int, cardC: Int, accent: Int) {
+    fun tile(id: String, name: String, bg1: Int, bg2: Int, cardC: Int, accent: Int, line: Int) {
         val selected = id == current
         val swatch = android.widget.FrameLayout(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bg1, bg2)).apply {
                 cornerRadius = dp(Ui.R_FIELD).toFloat()
                 setStroke(dp(if (selected) 3 else 1), if (selected) cPrimary() else cBorder())
             }
-            // a mini "card" and an accent dot so the swatch previews the theme
-            addView(View(context).apply { background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(cardC); setStroke(dp(1), (accent and 0x00FFFFFF) or 0x55000000) } },
-                android.widget.FrameLayout.LayoutParams(dp(44), dp(20), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(10) })
-            addView(View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) } },
-                android.widget.FrameLayout.LayoutParams(dp(16), dp(16), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
+            // a mini phone: a card with two text lines, an accent button and a bottom bar with the accent pill
+            fun block(w: Int, h: Int, color: Int, radius: Int, gravity: Int, top: Int = 0, bottom: Int = 0) = addView(View(context).apply {
+                background = GradientDrawable().apply { cornerRadius = dp(radius).toFloat(); setColor(color) }
+            }, android.widget.FrameLayout.LayoutParams(dp(w), dp(h), gravity).apply { topMargin = dp(top); bottomMargin = dp(bottom) })
+            block(54, 34, cardC, 8, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = 10)
+            block(34, 4, (line and 0x00FFFFFF) or 0xCC000000.toInt(), 2, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = 17)
+            block(24, 4, (line and 0x00FFFFFF) or 0x77000000, 2, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = 27)
+            block(54, 14, accent, 7, Gravity.TOP or Gravity.CENTER_HORIZONTAL, top = 52)
+            block(60, 16, cardC, 8, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, bottom = 6)
+            block(18, 8, accent, 4, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, bottom = 10)
         }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), 0, dp(4), 0)
             contentDescription = name + (if (selected) ", selected" else "")
-            addView(swatch, LinearLayout.LayoutParams(dp(72), dp(64)))
+            addView(swatch, LinearLayout.LayoutParams(dp(72), dp(100)))
             addView(TextView(context).apply {
                 text = name; textSize = 12f; gravity = Gravity.CENTER; typeface = if (selected) fontBodyMedium() else fontBody()
                 setTextColor(if (selected) cPrimary() else cOnVariant())
@@ -177,7 +255,13 @@ internal fun MainActivity.themePicker(): View {
         }
         row.addView(col)
     }
-    tile(Themes.CLASSIC, "Classic", 0xFF2B2B2B.toInt(), 0xFF2B2B2B.toInt(), 0xFF242424.toInt(), 0xFFC4B5FD.toInt())
-    Themes.all.forEach { tile(it.id, it.name, it.bg, it.bgEnd, if (it.glass) Themes.blend(it.card2, it.bg, 0.6f) else it.card, it.primary) }
+    tile(Themes.CLASSIC, "Classic", 0xFF2B2B2B.toInt(), 0xFF2B2B2B.toInt(), 0xFF242424.toInt(), 0xFFC4B5FD.toInt(), 0xFFE8E8E8.toInt())
+    Themes.all.forEach { tile(it.id, it.name, it.bg, it.bgEnd, if (it.glass) Themes.blend(it.card2, it.bg, 0.6f) else it.card, it.primary, it.onSurface) }
     return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
 }
+
+/** A settings switch stored in prefs under [key]; [after] runs on every change. */
+internal fun MainActivity.prefSwitch(key: String, default: Boolean, after: (Boolean) -> Unit): com.google.android.material.materialswitch.MaterialSwitch =
+    sw("", prefs.getBoolean(key, default)).apply {
+        setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean(key, c).apply(); after(c) }
+    }

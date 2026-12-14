@@ -56,7 +56,7 @@ internal fun MainActivity.hintSuccess(t: String) = hint(t, cSuccess())
 
 internal fun MainActivity.toggle(v: View) {
     if (v.visibility == View.VISIBLE) v.visibility = View.GONE
-    else { v.visibility = View.VISIBLE; v.alpha = 0f; v.animate().alpha(1f).setDuration(200).start() }
+    else { v.visibility = View.VISIBLE; if (!UiFlags.noAnim) { v.alpha = 0f; v.animate().alpha(1f).setDuration(200).start() } }
 }
 
 internal fun MainActivity.btn(text: String, kind: Int = 2, f: () -> Unit): MaterialButton {
@@ -73,9 +73,11 @@ internal fun MainActivity.btn(text: String, kind: Int = 2, f: () -> Unit): Mater
     b.insetTop = 0; b.insetBottom = 0
     b.setPadding(dp(8), 0, dp(8), 0)
     b.setOnClickListener { v ->
-        v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
+        tick(v)
+        if (!UiFlags.noAnim) v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
             v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-        }.start(); f()
+        }.start()
+        f()
     }
     return b
 }
@@ -96,9 +98,11 @@ internal fun MainActivity.compactBtn(text: String, kind: Int = 2, f: () -> Unit)
     b.insetTop = 0; b.insetBottom = 0
     b.maxLines = 1 // NO ellipsize — the button is as wide as its text, so nothing is ever cut
     b.setOnClickListener { v ->
-        v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
+        tick(v)
+        if (!UiFlags.noAnim) v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction {
             v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-        }.start(); f()
+        }.start()
+        f()
     }
     return b
 }
@@ -265,14 +269,15 @@ internal fun MainActivity.accentCard(accent: Int, body: LinearLayout): MaterialC
 internal fun MainActivity.card(vararg children: View): MaterialCardView {
     val c = MaterialCardView(this, null, MR.attr.materialCardViewFilledStyle)
     val col = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(16))
+        orientation = LinearLayout.VERTICAL
+        if (compactOn()) setPadding(dp(14), dp(10), dp(14), dp(10)) else setPadding(dp(20), dp(16), dp(20), dp(16))
     }
     children.forEach { col.addView(it) }
     c.addView(col); c.radius = dp(Ui.R_CARD).toFloat()
     c.setCardBackgroundColor(cCardBg())
     c.cardElevation = 0f
     c.strokeWidth = dp(1); c.strokeColor = cBorder() // demo: outlined card, no shadow
-    c.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) }
+    c.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(if (compactOn()) 8 else 14) }
     return c
 }
 
@@ -295,13 +300,13 @@ internal fun MainActivity.resultText() = tv("Nothing yet.", MR.style.TextAppeara
 internal fun MainActivity.page(vararg views: View) = ScrollView(this).apply {
     setBackgroundColor(android.graphics.Color.TRANSPARENT) // global gems + cBg() behind
     val col = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_PAGE), dp(8), dp(Ui.SIDE_PAGE), dp(20)) // the bottom bar sits BELOW the page, so only a small gap is needed (Find adds room for its floating "N selected" bar)
+        orientation = LinearLayout.VERTICAL; setPadding(dp(if (compactOn()) 14 else Ui.SIDE_PAGE), dp(8), dp(if (compactOn()) 14 else Ui.SIDE_PAGE), dp(20)) // the bottom bar sits BELOW the page, so only a small gap is needed (Find adds room for its floating "N selected" bar)
     }
     views.forEach { col.addView(it) }; addView(col); clipToPadding = false
     // Wide screens (tablets, landscape): keep the content in a centred column about 640dp wide
     // instead of stretching cards and buttons edge to edge. Phones in portrait keep the 20dp sides.
     addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
-        val side = maxOf(dp(Ui.SIDE_PAGE), ((r - l) - dp(640)) / 2)
+        val side = maxOf(dp(if (compactOn()) 14 else Ui.SIDE_PAGE), ((r - l) - dp(640)) / 2)
         if (col.paddingLeft != side) col.post { col.setPadding(side, col.paddingTop, side, col.paddingBottom) }
     }
 }
@@ -400,7 +405,18 @@ internal fun <T : View> T.top(v: Int): T {
 }
 
 internal fun View.enter(delay: Long = 0) {
+    if (UiFlags.noAnim) { alpha = 1f; translationY = 0f; return }
     alpha = 0f; translationY = (14 * resources.displayMetrics.density).toInt().toFloat()
     animate().alpha(1f).translationY(0f).setStartDelay(delay).setDuration(260)
         .setInterpolator(DecelerateInterpolator()).start()
 }
+
+/** Tinted info box with an icon, used for short explanations ("Your data stays on this phone"). */
+internal fun MainActivity.callout(icon: String, text: String, color: Int = cPrimary()): View = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+    setPadding(dp(14), dp(12), dp(14), dp(12))
+    background = GradientDrawable().apply { cornerRadius = dp(Ui.R_FIELD).toFloat(); setColor((color and 0x00FFFFFF) or 0x1F000000) }
+    addView(TextView(context).apply { this.text = icon; textSize = 18f }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(12) })
+    addView(TextView(context).apply { this.text = text; textSize = Ui.TEXT_SMALL; typeface = fontBody(); setTextColor(cOnSurface()); setLineSpacing(0f, 1.15f) },
+        LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+}.top(10)
