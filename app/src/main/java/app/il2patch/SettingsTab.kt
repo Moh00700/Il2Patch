@@ -52,10 +52,11 @@ internal fun MainActivity.settingsPage(): ScrollView {
     ).forEachIndexed { i, r -> if (i > 0) prefList.addView(aboutDivider()); prefList.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
 
     // Motion & feel: haptics, animations and density
+    val noAnimSwitch = prefSwitch("no_anim", false) { UiFlags.noAnim = it }
     val feelList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     listOf(
         prefRow("📳", "Haptic feedback", "A light tap on buttons and when you switch tabs", prefSwitch("haptic", true) { if (it) tick(feelList) }),
-        prefRow("🚫", "Disable animations", "Pages and buttons change instantly", prefSwitch("no_anim", false) { UiFlags.noAnim = it }),
+        prefRow("🚫", "Disable animations", "Pages and buttons change instantly", noAnimSwitch),
         prefRow("📏", "Compact mode", "Tighter cards and spacing, so more fits on screen", prefSwitch("compact", false) { recreate() }),
         prefRow("⛶", "Full screen", "Hides the status bar while Il2Patch is open. Swipe down from the top to peek at it", prefSwitch("fullscreen", false) { applySystemBars() })
     ).forEachIndexed { i, r -> if (i > 0) feelList.addView(aboutDivider()); feelList.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
@@ -65,13 +66,17 @@ internal fun MainActivity.settingsPage(): ScrollView {
     val perfRow = singleChipRow(listOf("Auto", "Lite", "Balanced"), perfButtons, prefs.getInt("perf", 0).coerceIn(0, 2), { i ->
         val lowRam = (getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
         val lite = i == 1 || (i == 0 && lowRam)
-        prefs.edit().putInt("perf", i).putBoolean("gems", !lite).putBoolean("no_anim", lite).apply()
-        recreate()
+        perfButtons.forEachIndexed { j, b -> paintSingleChip(b, j == i) }
+        prefs.edit().putInt("perf", i).apply()
+        // Flip the two switches in place: their listeners save the values and apply them live, so the page does not reload.
+        effects.isChecked = !lite
+        noAnimSwitch.isChecked = lite
     }, topMargin = 12)
 
     // Updates
     val freqButtons = ArrayList<MaterialButton>()
     val freqRow = singleChipRow(listOf("Every open", "Daily", "Manual"), freqButtons, prefs.getInt("upd_freq", 1).coerceIn(0, 2), { i ->
+        freqButtons.forEachIndexed { j, b -> paintSingleChip(b, j == i) }
         prefs.edit().putInt("upd_freq", i).apply()
     }, topMargin = 12)
     val wifiRow = prefRow("📶", "Download updates on Wi-Fi only", "Asks before downloading on mobile data", prefSwitch("wifi_only", false) {})
@@ -219,7 +224,10 @@ internal fun MainActivity.prefRow(icon: String, name: String, sub: String, sw: c
 // ---------- Colour themes: a row of swatches (Classic + the Themes list) ----------
 internal fun MainActivity.themePicker(): View {
     val current = prefs.getString("theme_id", Themes.CLASSIC) ?: Themes.CLASSIC
-    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
+    val perRow = 3
+    val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, 0) }
+    var rowView: LinearLayout? = null
+    var inRow = 0
     fun tile(id: String, name: String, bg1: Int, bg2: Int, cardC: Int, accent: Int, line: Int) {
         val selected = id == current
         val swatch = android.widget.FrameLayout(this).apply {
@@ -239,9 +247,9 @@ internal fun MainActivity.themePicker(): View {
             block(18, 8, accent, 4, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, bottom = 10)
         }
         val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), 0, dp(4), 0)
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             contentDescription = name + (if (selected) ", selected" else "")
-            addView(swatch, LinearLayout.LayoutParams(dp(72), dp(100)))
+            addView(swatch, LinearLayout.LayoutParams(dp(76), dp(100)))
             addView(TextView(context).apply {
                 text = name; textSize = 12f; gravity = Gravity.CENTER; typeface = if (selected) fontBodyMedium() else fontBody()
                 setTextColor(if (selected) cPrimary() else cOnVariant())
@@ -253,11 +261,18 @@ internal fun MainActivity.themePicker(): View {
                 recreate()
             }
         }
-        row.addView(col)
+        if (inRow == 0) {
+            rowView = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(12)) }
+            grid.addView(rowView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        rowView!!.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        inRow = (inRow + 1) % perRow
     }
     tile(Themes.CLASSIC, "Classic", 0xFF2B2B2B.toInt(), 0xFF2B2B2B.toInt(), 0xFF242424.toInt(), 0xFFC4B5FD.toInt(), 0xFFE8E8E8.toInt())
     Themes.all.forEach { tile(it.id, it.name, it.bg, it.bgEnd, if (it.glass) Themes.blend(it.card2, it.bg, 0.6f) else it.card, it.primary, it.onSurface) }
-    return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+    // pad the last row so its tiles keep the same width as the others
+    while (inRow != 0) { rowView!!.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); inRow = (inRow + 1) % perRow }
+    return grid
 }
 
 /** A settings switch stored in prefs under [key]; [after] runs on every change. */

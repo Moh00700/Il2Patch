@@ -157,8 +157,16 @@ internal fun MainActivity.applySystemBars() {
     window.decorView.systemUiVisibility = if (night) flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
         else flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     // Full screen (Settings): hide the status bar; a swipe from the top shows it briefly.
+    val fullscreen = prefs.getBoolean("fullscreen", false)
+    if (android.os.Build.VERSION.SDK_INT >= 28) {
+        // Without this the camera cut-out area stays a black bar when the status bar is hidden.
+        val lp = window.attributes
+        lp.layoutInDisplayCutoutMode = if (fullscreen) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        window.attributes = lp
+    }
     val bars = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
-    if (prefs.getBoolean("fullscreen", false)) {
+    if (fullscreen) {
         bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
     } else bars.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
