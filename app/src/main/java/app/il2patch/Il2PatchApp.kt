@@ -3,6 +3,7 @@ package app.il2patch
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.util.Log
 import androidx.appcompat.app.AppCompatDelegate
 import java.io.File
@@ -51,6 +52,7 @@ class Il2PatchApp : Application() {
 
         // 2. Folders
         createFolders()
+        installCrashLogger()
 
         // 3. Clean old temp files from last session
         cleanupTempFiles()
@@ -90,6 +92,27 @@ class Il2PatchApp : Application() {
     val patchedDir: File get() = File(filesDir, "patched")
     val cacheDirIl2: File get() = File(cacheDir, "il2patch")
     val logsDir: File get() = File(filesDir, "logs")
+
+    /** Writes uncaught crashes to filesDir/logs/crash.txt (capped), then lets Android handle the crash as usual. */
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try { recordError(t.name, e) } catch (_: Throwable) {}
+            previous?.uncaughtException(t, e)
+        }
+    }
+
+    /** Appends one error to the crash log. Safe to call from any thread; never throws. */
+    fun recordError(thread: String, e: Throwable) {
+        try {
+            val f = File(logsDir, "crash.txt")
+            val time = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+            val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" }
+            val device = Build.MANUFACTURER + " " + Build.MODEL + " (API " + Build.VERSION.SDK_INT + ")"
+            val old = if (f.exists()) f.readText() else ""
+            f.writeText(CrashLog.append(old, CrashLog.entry(time, version, device, thread, e)))
+        } catch (_: Throwable) {}
+    }
 
     private fun createFolders() {
         try {

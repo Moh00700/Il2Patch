@@ -52,6 +52,8 @@ class MainActivity : AppCompatActivity() {
         internal const val REQ_IMPORT_SMART = 14
         internal const val REQ_EXPORT_SETTINGS = 15
         internal const val REQ_IMPORT_SETTINGS = 16
+        internal const val REQ_EXPORT_KEY = 17
+        internal const val REQ_IMPORT_KEY = 18
     }
 
     internal val st = AppState
@@ -330,6 +332,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() { if (::gemsView.isInitialized) gemsView.stop(); super.onPause() } // gems: stop when backgrounded — was animating (and burning battery) behind other apps
 
+    internal var pendingKeyPw: CharArray? = null // password chosen for the key export, until the file location is picked
+
     // Text size: Settings > Text size scales every sp value by this percentage on top of the system font size.
     override fun attachBaseContext(newBase: android.content.Context) {
         val pct = newBase.getSharedPreferences("ui", MODE_PRIVATE).getInt("font_pct", 100).coerceIn(80, 130)
@@ -404,6 +408,7 @@ class MainActivity : AppCompatActivity() {
             }
             REQ_BUILD_APK -> {
                 val inApk = st.apkFile; val entry = st.apkEntry; if (inApk == null || entry == null) return
+                if (lowOnSpace(SpaceCheck.forBuild(inApk.length(), st.bundleFile?.length() ?: 0L), "build the patched APK")) return
                 PatchService.start(this, PatchService.JOB_BUILD_APK, "Building patched APK...")
                 bg {
                     try {
@@ -411,7 +416,13 @@ class MainActivity : AppCompatActivity() {
                         val bundle = st.bundleFile; val inner = st.bundleInner
                         if (bundle != null && inner != null) ApkTools.buildSignedBundle(this, bundle, inner, entry, work, signed) { setStatus(it) }
                         else ApkTools.buildSignedApk(this, inApk, entry, work, signed) { setStatus(it) }
-                        (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { o -> FileInputStream(signed).use { i -> copyStream(i, o, "Writing APK") } }
+                        val wrote = (contentResolver.openOutputStream(uri, "wt") ?: run { signed.delete(); return@bg toast("Could not open that location") }).use { o -> FileInputStream(signed).use { i -> copyStream(i, o, "Writing APK") } }
+                        // Make sure the file at the chosen location is complete before calling it done.
+                        val onDisk = try { contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L } catch (_: Exception) { -1L }
+                        if (wrote != signed.length() || (onDisk > 0 && onDisk != signed.length())) {
+                            signed.delete()
+                            throw java.io.IOException("The saved APK is incomplete (wrote $wrote of ${signed.length()} bytes). Free some space and try again.")
+                        }
                         signed.delete(); ui { showBuiltDialog(uri, st.bundleFile != null) }; setStatus("Patched APK saved."); log(if (st.bundleFile != null) "Patched bundle written. Uninstall the original app, then install it with a split-APK installer (e.g. SAI)." else "Patched APK written. Uninstall the original app, then install this one."); toast("Patched APK saved. Uninstall the original first.")
                     } finally { PatchService.stop(this) }
                 }
@@ -468,6 +479,24 @@ class MainActivity : AppCompatActivity() {
             REQ_IMPORT_PROFILE -> bg {
                 val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
                 ui { importProfileJson(text) }
+            }
+            REQ_EXPORT_KEY -> {
+                val pw = pendingKeyPw ?: return; pendingKeyPw = null
+                bg {
+                    val bytes = SigningKeys.exportKey(this, pw) ?: return@bg toast("This key cannot be exported")
+                    (contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")).use { it.write(bytes) }
+                    toast("Signing key exported. Keep the file and its password safe.")
+                }
+            }
+            REQ_IMPORT_KEY -> bg {
+                val bytes = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { it.readBytes() }
+                if (bytes.size > 100_000) return@bg toast("That is not a signing key file")
+                ui { askPassword("Password of the key file", false) { pw ->
+                    bg {
+                        if (SigningKeys.importKey(this, bytes, pw)) { toast("Signing key imported"); ui { recreate() } }
+                        else toast("Wrong password, or not a Il2Patch key file")
+                    }
+                } }
             }
             REQ_EXPORT_SETTINGS -> bg {
                 val text = SettingsBackup.export(prefs.all, appVersion())

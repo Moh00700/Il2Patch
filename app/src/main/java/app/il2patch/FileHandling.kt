@@ -270,13 +270,49 @@ internal fun MainActivity.createDoc(req: Int, mime: String, title: String) {
     @Suppress("DEPRECATION") startActivityForResult(i, req)
 }
 
-internal fun MainActivity.copyStream(input: InputStream, output: OutputStream, label: String) {
+internal fun MainActivity.copyStream(input: InputStream, output: OutputStream, label: String): Long {
     val buf = ByteArray(1 shl 16); var total = 0L; var next = 8L shl 20
     while (true) {
         val n = input.read(buf); if (n < 0) break
         output.write(buf, 0, n); total += n
         if (total >= next) { next += 8L shl 20; setStatus("$label... ${total shr 20} MB") }
     }
+    return total
+}
+
+/** Size the file provider reports for [uri], or -1 when it does not say. */
+internal fun MainActivity.querySize(uri: Uri): Long {
+    var n = -1L
+    try {
+        contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.SIZE); if (i >= 0 && !c.isNull(i)) n = c.getLong(i) }
+        }
+    } catch (_: Exception) {}
+    return n
+}
+
+/** Free bytes where the working copies live (app storage). */
+internal fun MainActivity.freeBytes(): Long = try { filesDir.usableSpace } catch (_: Exception) { Long.MAX_VALUE }
+
+/** Shows a "not enough space" dialog and returns true when [needed] bytes do not fit. */
+internal fun MainActivity.lowOnSpace(needed: Long, what: String): Boolean {
+    val msg = SpaceCheck.problem(needed, freeBytes(), what) ?: return false
+    ui { themedDialog().setTitle("Not enough storage").setMessage(msg).setPositiveButton("OK", null).show() }
+    setStatus("Not enough free space.")
+    return true
+}
+
+/** Copies [uri] into [dest] and checks that everything arrived. Returns false (after telling the user) when the copy is short. */
+internal fun MainActivity.copyUriChecked(uri: Uri, dest: File, label: String, expected: Long): Boolean {
+    val written = (contentResolver.openInputStream(uri) ?: run { toast("Could not open that file"); return false })
+        .use { i -> FileOutputStream(dest).use { o -> copyStream(i, o, label) } }
+    if (expected > 0 && written < expected) {
+        dest.delete()
+        toast("The file copy is incomplete (${written shr 20} of ${expected shr 20} MB). Check the file and try again.")
+        log("Copy incomplete: $written of $expected bytes")
+        return false
+    }
+    return true
 }
 
 internal fun MainActivity.queryName(uri: Uri): String {
@@ -297,14 +333,17 @@ internal fun MainActivity.loadSource(uri: Uri) {
         val name = queryName(uri); st.srcUri = uri; st.srcName = name; st.patcher = null
         prefs.edit().putString("last_uri", uri.toString()).putString("last_name", name).apply() // 12. remember last game
         val lname = name.lowercase()
-        if (lname.endsWith(".apks") || lname.endsWith(".xapk") || lname.endsWith(".apkm")) {
+        val isBundle = lname.endsWith(".apks") || lname.endsWith(".xapk") || lname.endsWith(".apkm")
+        val expected = querySize(uri)
+        if (lowOnSpace(SpaceCheck.forLoad(expected, lname.endsWith(".apk"), isBundle), "open this file")) return@bg
+        if (isBundle) {
             val bf = File(cacheDir, "input.bundle")
-            (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(bf).use { o -> copyStream(i, o, "Copying bundle") } }
+            if (!copyUriChecked(uri, bf, "Copying bundle", expected)) return@bg
             autoPickFromBundle(bf)
         } else if (lname.endsWith(".apk")) {
             st.bundleFile = null; st.bundleInner = null
             val f = File(cacheDir, "input.apk")
-            (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(f).use { o -> copyStream(i, o, "Copying APK") } }
+            if (!copyUriChecked(uri, f, "Copying APK", expected)) return@bg
             st.apkFile = f; st.apkEntry = null
             // No picker: libil2cpp.so is auto-picked from the APK (arm64 first),
             // and global-metadata.dat is pulled out in the same step. The old
@@ -314,7 +353,7 @@ internal fun MainActivity.loadSource(uri: Uri) {
             autoPickFromApk(f)
         } else {
             st.apkFile = null; st.apkEntry = null; st.bundleFile = null; st.bundleInner = null
-            (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).use { i -> FileOutputStream(work).use { o -> copyStream(i, o, "Loading") } }
+            if (!copyUriChecked(uri, work, "Loading", expected)) return@bg
             finishLoad(name, restoreMeta = false)
         }
     }

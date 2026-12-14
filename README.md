@@ -64,10 +64,11 @@ Unity games compiled with IL2CPP keep their game logic as native code inside `li
 3. **Start tab, Save patched file**: for an APK tap **Build patched APK**, for a plain `.so` tap **Save a copy**.
 
 ### Installing a patched APK
-Android only installs an update if it is signed with the same key as the installed app. Il2Patch signs patched APKs with **a key generated on your device** (Android Keystore), not a shared one, so:
+Android only installs an update if it is signed with the same key as the installed app. Il2Patch signs patched APKs with **your own key, generated on your device** (never a shared one), so:
 
 - The first time, **uninstall the original game**, then install the patched APK. Game saves are usually lost, so back them up first.
-- Later patched builds made on the same phone install over the previous patched one without uninstalling.
+- Later patched builds signed with the same key install over the previous patched one without uninstalling.
+- **Settings > Signing key** can export your key to a password-protected `.il2key` file and import it again, so the same key survives reinstalling Il2Patch or moving to a new phone. Keep that file and its password safe: anyone who has both can sign APKs as you. Older installs start with a phone-locked key that cannot be exported; switch to a portable key there once.
 - A patched APK you share with someone else is signed with your phone's key, so they must uninstall their copy first too.
 - **Split APK bundles** (`.apks`, `.xapk`, `.apkm`): every split is re-signed with the same key. Install the result with a split-APK installer such as SAI.
 

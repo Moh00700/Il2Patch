@@ -48,6 +48,7 @@ internal fun MainActivity.show(v: TextView, s: String) { runOnUiThread { v.text 
 internal fun MainActivity.setStatus(s: String) { st.status = s; runOnUiThread { statusText.text = s } }
 
 internal fun MainActivity.logError(what: String, e: Throwable) {
+    Il2PatchApp.instance.recordError(Thread.currentThread().name, e) // also kept on disk (Settings > diagnostics)
     log(what + ": " + e + "\n" + e.stackTrace.take(12).joinToString("\n") { "    at $it" })
 }
 
@@ -65,6 +66,10 @@ internal fun MainActivity.diagnosticsText(): String {
     st.elf?.let { sb.append("Library: ").append(it.archName()).append('\n') }
     if (st.dumpReport.isNotBlank()) sb.append("\n--- Analyse report ---\n").append(st.dumpReport).append('\n')
     if (st.log.isNotBlank()) sb.append("\n--- Log (newest first) ---\n").append(st.log)
+    try {
+        val crash = java.io.File(Il2PatchApp.instance.logsDir, "crash.txt")
+        if (crash.exists() && crash.length() > 0) sb.append("\n--- Saved errors and crashes (oldest first) ---\n").append(crash.readText().takeLast(6000))
+    } catch (_: Exception) {}
     return sb.toString()
 }
 

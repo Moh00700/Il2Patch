@@ -15,4 +15,5 @@
     <exclude domain="file" path="logs" />
     <exclude domain="file" path="backups" />
     <exclude domain="file" path="meta" />
+    <exclude domain="file" path="signing" />
 </full-backup-content>

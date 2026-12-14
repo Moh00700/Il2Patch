@@ -105,6 +105,30 @@ internal fun MainActivity.settingsPage(): ScrollView {
         addView(hint("Large").apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
+    // Signing key: the same key = a re-patched game installs over the old one and keeps its data
+    val keyInfo = SigningKeys.info(this)
+    val keyStatus = when {
+        keyInfo == null -> "A key is created on your first build"
+        keyInfo.portable -> "Portable key  " + keyInfo.fingerprint.take(23)
+        else -> "This phone's own key (cannot be exported)  " + keyInfo.fingerprint.take(23)
+    }
+    val keyRow = row(
+        btn("Export key", 1) {
+            if (keyInfo != null && !keyInfo.portable) {
+                themedDialog().setTitle("Cannot export this key").setMessage("This phone's own key is locked inside Android and cannot leave it. Switch to a portable key to be able to back it up. Games patched with the old key will need one uninstall.")
+                    .setPositiveButton("OK", null).show()
+            } else askPassword("Choose a password for the key file", true) { pw -> pendingKeyPw = pw; createDoc(MainActivity.REQ_EXPORT_KEY, "application/octet-stream", "il2patch_signing_key.il2key") }
+        },
+        btn("Import key", 1) {
+            themedDialog().setTitle("Import a signing key?").setMessage("The imported key replaces the current one. Use it to get your old key back after reinstalling or on a new phone.")
+                .setPositiveButton("Choose file") { _, _ -> pickText(MainActivity.REQ_IMPORT_KEY) }.setNegativeButton("Cancel", null).show()
+        }).top(12)
+    val newKeyBtn = btn(if (keyInfo != null && !keyInfo.portable) "Switch to a portable key" else "Create a new key", 3) {
+        themedDialog().setTitle("Create a new signing key?").setMessage("Games you patched before with the current key will not update over themselves any more. Each needs one uninstall (its data is lost). Export the current key first if you may want it back.")
+            .setPositiveButton("Create") { _, _ -> bg { SigningKeys.createNew(this); toast("New signing key created"); ui { recreate() } } }
+            .setNegativeButton("Cancel", null).show()
+    }.top(8)
+
     // Backup and recovery
     val backupRow = row(btn("Back up settings", 0) { createDoc(MainActivity.REQ_EXPORT_SETTINGS, "application/json", "il2patch_settings.json") },
         btn("Restore", 1) { pickText(MainActivity.REQ_IMPORT_SETTINGS) }).top(12)
@@ -133,6 +157,10 @@ internal fun MainActivity.settingsPage(): ScrollView {
         card(title("Check for updates"), subtitle("When Il2Patch looks for a new version"), freqRow, wifiRow.top(8)),
         label("BACKUP", cPrimary()),
         card(callout("🔒", "Your data stays on this phone. A backup is one small .json file with your settings, profiles and presets. No game files are included."), backupRow),
+        label("SIGNING KEY", cPrimary()),
+        card(title("Signing key"), subtitle(keyStatus),
+            callout("🔑", "Every patched APK is signed with this key. Keep the same key and a game you patch again installs over the old one and keeps its saved data. Export it and store the file safely; anyone with the file and its password can sign as you."),
+            keyRow, newKeyBtn),
         label("STORAGE", cPrimary()),
         card(aboutRow("🧹", "Clear cache", aboutSub("Removes the copies of metadata and APKs the app made")) { clearCache() }),
         label("RECOVERY", cWarning()),
@@ -293,3 +321,22 @@ internal fun MainActivity.prefSwitch(key: String, default: Boolean, after: (Bool
     sw("", prefs.getBoolean(key, default)).apply {
         setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean(key, c).apply(); after(c) }
     }
+
+/** Password prompt. With [confirm] it asks twice and needs at least 6 characters (used when exporting a key). */
+internal fun MainActivity.askPassword(title: String, confirm: Boolean, onOk: (CharArray) -> Unit) {
+    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(Ui.SIDE_DIALOG), dp(8), dp(Ui.SIDE_DIALOG), 0) }
+    fun field(h: String) = android.widget.EditText(this).apply {
+        hint = h; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; tintEdit(this)
+    }
+    val a = field("Password"); val b = if (confirm) field("Repeat password") else null
+    box.addView(a); b?.let { box.addView(it) }
+    themedDialog().setTitle(title).setView(box).setNegativeButton("Cancel", null).setPositiveButton("OK") { _, _ ->
+        val p = a.text.toString()
+        when {
+            p.isEmpty() -> toast("Enter a password")
+            confirm && p.length < 6 -> toast("Use at least 6 characters")
+            confirm && p != b!!.text.toString() -> toast("The two passwords do not match")
+            else -> onOk(p.toCharArray())
+        }
+    }.show()
+}

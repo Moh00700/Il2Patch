@@ -11,6 +11,9 @@
     <!-- Install the patched APK after Build Patched APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Keeps the CPU awake for the 1-3 minutes of a long Analyse / Build with the screen off (released when the job ends). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 

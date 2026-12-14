@@ -98,6 +98,23 @@ class PatchService : Service() {
     private var currentJob: String = JOB_ANALYZE
     private var currentProgress: Int = -1
     private var currentMessage: String = ""
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+
+    // Keeps the CPU running while a long job runs with the screen off. Released on stop; the timeout is a safety net.
+    private fun holdWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "il2patch:job").apply { setReferenceCounted(false); acquire(30L * 60 * 1000) }
+        } catch (e: Exception) { Log.w(TAG, "wake lock failed: ${e.message}") }
+    }
+
+    private fun releaseWakeLock() {
+        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
+        wakeLock = null
+    }
+
+    override fun onDestroy() { releaseWakeLock(); super.onDestroy() }
 
     override fun onCreate() {
         super.onCreate()
@@ -111,6 +128,7 @@ class PatchService : Service() {
                 currentMessage = intent.getStringExtra(EXTRA_MESSAGE) ?: jobTitle(currentJob)
                 currentProgress = -1
                 startForeground(NOTIFICATION_ID, buildNotification())
+                holdWakeLock()
                 Log.i(TAG, "Started job=$currentJob")
             }
             ACTION_PROGRESS -> {
@@ -123,6 +141,7 @@ class PatchService : Service() {
             }
             ACTION_STOP -> {
                 Log.i(TAG, "Stopped job=$currentJob")
+                releaseWakeLock()
                 stopForeground(true)
                 stopSelf()
                 return START_NOT_STICKY

@@ -35,7 +35,7 @@ or the app being unable to patch a given game.
 
 - Patching and analysis are fully **offline**. The internet permission is used only for the update check and update download.
 - A downloaded update is installed only if it is the Il2Patch package **and** is signed with the same key as the installed app.
-- Patched APKs are signed with a key generated on your own device (Android Keystore).
+- Patched APKs are signed with a key generated on your own device. It is stored in the app's private storage (excluded from cloud backup) and can be exported only as a password-protected file (PBKDF2 + AES-GCM). Older installs use an Android Keystore key that cannot leave the phone.
 - The app shares a single file through its file provider: the downloaded update APK.
 - Game files are never uploaded anywhere.
 
