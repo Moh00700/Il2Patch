@@ -1,11 +1,17 @@
 ## Il2Patch — What's NEW
 
-- NEW: Colour themes in Settings > Appearance: Glass, Frost, Midnight, Ocean, Forest, Sunset, Cyber, Sand and Mint.
+- NEW: Update options: check every open, daily or manually, and download on Wi-Fi only.
   
-- NEW: Theme swatch picker; System / Dark / Light now applies to Classic only.
-
-- NEW: Update download notification shows size and progress (MB and %).
+- NEW: Text size slider (80-130%).
   
-- NEW: Falling effects icon shows a gem and a coin.
+- NEW: Back up and restore settings, profiles and presets as a .json file.
   
-- FIX: Update available dialog showed "What's new" twice.
+- NEW: Haptic feedback, Disable animations, Compact mode and Full screen switches.
+  
+- NEW: Performance presets: Auto, Lite and Balanced.
+  
+- NEW: Reset all settings.
+  
+- NEW: Theme picker shows mini previews; info box on the Backup card.
+  
+- FIX: Falling effects now show diamonds and gems only (coins removed).
