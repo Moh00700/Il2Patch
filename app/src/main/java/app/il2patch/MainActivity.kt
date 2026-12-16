@@ -54,6 +54,8 @@ class MainActivity : AppCompatActivity() {
         internal const val REQ_IMPORT_SETTINGS = 16
         internal const val REQ_EXPORT_KEY = 17
         internal const val REQ_IMPORT_KEY = 18
+        internal const val REQ_SAVE_DUMP_CS = 19
+        internal const val REQ_SAVE_SUGG_CS = 20
     }
 
     internal val st = AppState
@@ -541,6 +543,15 @@ class MainActivity : AppCompatActivity() {
                 val text = (contentResolver.openInputStream(uri) ?: return@bg toast("Could not open that file")).bufferedReader().use { it.readText() }
                 try { val j = JSONObject(text); val l = presetList(); l.removeAll { it.optString("name") == j.optString("name") }; l.add(j); savePresetList(l); ui { toast("Imported preset: ${j.optString("name")}") } }
                 catch (e: Exception) { toast("Not a preset file: ${e.message}") }
+            }
+            REQ_SAVE_DUMP_CS, REQ_SAVE_SUGG_CS -> {
+                val an = st.dump ?: return; val sg = st.suggestions; val onlySugg = requestCode == REQ_SAVE_SUGG_CS
+                bg {
+                    setStatus("Writing .cs...")
+                    val os3 = contentResolver.openOutputStream(uri, "wt") ?: return@bg toast("Could not open that location")
+                    BufferedWriter(OutputStreamWriter(os3, Charsets.UTF_8), 1 shl 16).use { if (onlySugg) an.writeSuggestionsCs(it, sg) else an.writeDumpCs(it) }
+                    setStatus(".cs saved."); toast(".cs saved.")
+                }
             }
             REQ_SAVE_JSON -> {
                 val an = st.dump ?: return; val sg = st.suggestions

@@ -298,7 +298,8 @@ internal fun MainActivity.findPage(): ScrollView {
     val exp = card(
         title("Export"),
         subtitle("Save results as JSON so you can share them, compare two versions of a game, or keep a backup of what you found."),
-        row(btn("Suggestions", 2) { exportSuggestions() }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything", 2) { exportJson() }.apply { maxLines = 1 }))
+        row(btn("Suggestions", 2) { exportSuggestions() }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything", 2) { exportJson() }.apply { maxLines = 1 }),
+        row(btn("Suggestions .cs", 2) { exportCs(true) }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, btn("Everything .cs", 2) { exportCs(false) }.apply { maxLines = 1 }).top(4))
     // Option 9 (Search-first) - exactly like the demo: SEARCH on top, then labelled
     // GROUP / CATEGORY / FILTER rows, then a SHOWING line. Nothing else moved.
     val pg = page(
@@ -736,4 +737,12 @@ internal fun MainActivity.afterPatchListing(s: Suggestion): String {
         val nb = Asm.assemble(s.patch(), true)
         "\n\nAFTER YOUR PATCH\n" + Disasm.listing(nb, s.rva, maxOf(1, minOf(nb.size / 4, 6)), true)
     } catch (_: Exception) { "" }
+}
+
+/** dump.cs-style export (same layout as Il2CppDumper, methods only). */
+internal fun MainActivity.exportCs(onlySuggestions: Boolean) {
+    if (st.dump == null) return toast("Run Analyse first")
+    if (onlySuggestions && st.suggestions.isEmpty()) return toast("No suggestions to export yet")
+    val base = st.srcName.removeSuffix(".so").removeSuffix(".apk")
+    createDoc(if (onlySuggestions) MainActivity.REQ_SAVE_SUGG_CS else MainActivity.REQ_SAVE_DUMP_CS, "application/octet-stream", if (onlySuggestions) base + "_suggestions.cs" else "dump.cs")
 }
