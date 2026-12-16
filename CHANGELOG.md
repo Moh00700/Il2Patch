@@ -1,19 +1,17 @@
 ## Il2Patch — What's NEW
 
-- NEW: Portable signing key: export and import it as a password-protected file so re-patched games keep installing over the old version.
-
-- NEW: New installs create a portable key automatically; Settings shows the key fingerprint.
-
-- NEW: Option to create a new key or switch from the phone-locked key.
-
-- NEW: Free-space check before opening a file or building an APK, with a clear message.
-
-- NEW: Long jobs keep the phone awake while the screen is off.
+- NEW: Updates are checked against the published SHA256SUMS.txt before install.
   
-- NEW: Crashes and errors are saved on the phone and included in Copy diagnostics.
+- NEW: Profiles remember the game version and warn when loaded on a different one.
   
-- NEW: Truncated file copies are detected instead of silently used.
+- NEW: Find > Details shows the code after your patch as well as the current code.
   
-- NEW: Built APKs are verified (signature and saved size) before success is shown.
+- NEW: Assembly playground under Write bytes.
+  
+- NEW: Share a profile as text and import a recipe from pasted text.
 
-- NEW: Theme picker uses compact round swatches.
+- NEW: Animations follow Android's own animation setting.
+
+- NEW: Export Everything and Suggestions as .cs in the Il2CppDumper dump.cs layout (methods only)
+
+- FIX: Falling gems are hidden from screen readers.
