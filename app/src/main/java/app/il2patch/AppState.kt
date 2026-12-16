@@ -13,6 +13,11 @@ object AppState {
     var bundleInner: String? = null // the APK inside the bundle that holds libil2cpp.so
     var patcher: Patcher? = null
     var elf: ElfInfo? = null
+    // Code inspector caches
+    var addrMap: AddrMap? = null
+    var addrMapFor: Any? = null
+    var callIndex: CallIndex? = null
+    var callIndexKey: String = ""
     var info: String = ""
     var status: String = "No file loaded"
     var log: String = ""

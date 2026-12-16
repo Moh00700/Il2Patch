@@ -38,7 +38,7 @@ class BytePattern(val bytes: ByteArray, val mask: BooleanArray) {
 
 /** Parsed ELF program headers, used to convert RVA/virtual addresses to file offsets. */
 class ElfInfo(val is64: Boolean, val machine: Int, val segments: List<Segment>) {
-    class Segment(val fileOff: Long, val vaddr: Long, val fileSize: Long)
+    class Segment(val fileOff: Long, val vaddr: Long, val fileSize: Long, val exec: Boolean = true)
 
     fun toFile(v: Long): Long? =
         segments.firstOrNull { v >= it.vaddr && v < it.vaddr + it.fileSize }?.let { v - it.vaddr + it.fileOff }
@@ -105,13 +105,14 @@ class ElfInfo(val is64: Boolean, val machine: Int, val segments: List<Segment>) 
                     val base = i * phentsize
                     if (tb.getInt(base) != 1) continue // PT_LOAD
                     if (is64) {
-                        segs.add(Segment(tb.getLong(base + 8), tb.getLong(base + 16), tb.getLong(base + 32)))
+                        segs.add(Segment(tb.getLong(base + 8), tb.getLong(base + 16), tb.getLong(base + 32), (tb.getInt(base + 4) and 1) != 0))
                     } else {
                         segs.add(
                             Segment(
                                 tb.getInt(base + 4).toLong() and 0xFFFFFFFFL,
                                 tb.getInt(base + 8).toLong() and 0xFFFFFFFFL,
-                                tb.getInt(base + 16).toLong() and 0xFFFFFFFFL
+                                tb.getInt(base + 16).toLong() and 0xFFFFFFFFL,
+                                (tb.getInt(base + 24) and 1) != 0
                             )
                         )
                     }

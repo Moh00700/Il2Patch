@@ -240,13 +240,20 @@ internal fun MainActivity.patchPage(): ScrollView {
         val use = if (rvaSwitch.isChecked && v != null) v else f
         if (use != null) { offsetField.text = "%X".format(use); goPatch(0) }
     }
+    val inspectField = newField("Address (hex)", 1, true, "Opens the code at this address. Use an RVA, like the ones Find shows.")
     val search = section(
         card(
             title("🟣  Find a byte pattern"),
             subtitle("Find code by its bytes, not its address — survives game updates."),
             patternField.asView(), btn("Search", 2) { doFind() }.top(8),
             hint("Tap a match to use it as your target address.").top(6)),
-        card(title("🎯  Matches"), searchBox)
+        card(title("🎯  Matches"), searchBox),
+        card(title("🔬  Code inspector"),
+            subtitle("Read code like a disassembler: follow branches, see who calls a function, make a signature and keep notes."),
+            inspectField.asView(),
+            row(btn("Open", 0) { val a = parseHexLong(inspectField.text); if (a == null) toast("Type an address in hex") else openInspector(a) },
+                btn("Find constant", 2) { findConstantDialog() }).top(8),
+            btn("Notes & bookmarks", 2) { showNotesList() }.top(4))
     )
     // 8. Compare — last patch, old vs new, side by side.
     val compare = section(

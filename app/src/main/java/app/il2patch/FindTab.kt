@@ -450,6 +450,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
     }
     val copy = iconBtn("📋", "Copy patch line") { copyText("patch", "0x%X  %s.%s  %s".format(s.rva, s.cls, s.method, s.patch())) }
     val edit = iconBtn("✏️", "Edit in the Patch tab") { applySuggestion(s) }
+    val inspect = iconBtn("🔬", "Inspect code") { openInspector(s.rva) }
     lateinit var ap: MaterialButton
     if (patched) {
         ap = compactBtn("Undo", 2) {
@@ -464,6 +465,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0)
         addView(copy, LinearLayout.LayoutParams(dp(44), dp(44)))
         addView(edit, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) })
+        addView(inspect, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) })
         addView(ap, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
     }
 

@@ -11,7 +11,7 @@ object SettingsBackup {
     /** User data worth keeping across phones. */
     private val DATA_KEYS = setOf("profile_names", "presets_v2", "smart_profiles", "favs", "search_history")
 
-    fun isBackedUp(key: String) = key in SETTING_KEYS || key in DATA_KEYS || key.startsWith("profile::") || key.startsWith("profile_fp::")
+    fun isBackedUp(key: String) = key in SETTING_KEYS || key in DATA_KEYS || key.startsWith("profile::") || key.startsWith("profile_fp::") || key.startsWith("notes::")
 
     /** [all] is SharedPreferences.getAll(). Unknown keys and unsupported value types are left out. */
     fun export(all: Map<String, *>, version: String): String {
