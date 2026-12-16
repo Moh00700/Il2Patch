@@ -165,6 +165,7 @@ internal fun MainActivity.settingsPage(): ScrollView {
         card(aboutRow("🧹", "Clear cache", aboutSub("Removes the copies of metadata and APKs the app made")) { clearCache() }),
         label("RECOVERY", cWarning()),
         card(resetRow),
+        *supportViews().toTypedArray(),
         label("ABOUT", cPrimary()),
         aboutCard(updateStatus)
     )
@@ -339,4 +340,17 @@ internal fun MainActivity.askPassword(title: String, confirm: Boolean, onOk: (Ch
             else -> onOk(p.toCharArray())
         }
     }.show()
+}
+
+/** "Support the project" card. Empty while Support.KOFI_URL is not set. */
+internal fun MainActivity.supportViews(): List<View> {
+    if (!Support.enabled()) return emptyList()
+    return listOf(
+        label("SUPPORT", cPrimary()),
+        card(
+            title("☕  Support Il2Patch"),
+            subtitle("Il2Patch is free, with no ads and no tracking. If it saves you time, your support pays for new features, fixes after game updates and more testing."),
+            btn("Support on Ko-fi", 0) { openUrl(Support.KOFI_URL) }.top(12),
+            hint("Completely optional. The app works exactly the same either way.").top(8))
+    )
 }
