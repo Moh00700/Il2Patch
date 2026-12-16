@@ -429,7 +429,7 @@ internal fun MainActivity.suggestionCard(s: Suggestion, favs: Set<String> = favK
             val p = st.patcher
             val bytes = try { p?.read(s.fileOff, 16) } catch (e: Exception) { null }
             code.text = if (bytes == null || bytes.isEmpty()) "Code preview not available."
-                else "CURRENT CODE\n" + Disasm.listing(bytes, s.rva, 4, is64())
+                else "CURRENT CODE\n" + Disasm.listing(bytes, s.rva, 4, is64()) + afterPatchListing(s)
         }
         code.visibility = if (open && code.text.isNotEmpty()) View.VISIBLE else View.GONE
         details.text = if (open) "Details ▴" else "Details ▾"
@@ -727,4 +727,13 @@ internal fun MainActivity.exportJson() {
 internal fun MainActivity.exportSuggestions() {
     if (st.dump == null || st.suggestions.isEmpty()) return toast("No suggestions to export yet")
     createDoc(MainActivity.REQ_SAVE_SUGG, "application/json", st.srcName.removeSuffix(".so").removeSuffix(".apk") + "_suggestions.json")
+}
+
+/** "AFTER YOUR PATCH" lines for the Details box (ARM64 only, where the app can really read the code back). */
+internal fun MainActivity.afterPatchListing(s: Suggestion): String {
+    if (!is64()) return ""
+    return try {
+        val nb = Asm.assemble(s.patch(), true)
+        "\n\nAFTER YOUR PATCH\n" + Disasm.listing(nb, s.rva, maxOf(1, minOf(nb.size / 4, 6)), true)
+    } catch (_: Exception) { "" }
 }

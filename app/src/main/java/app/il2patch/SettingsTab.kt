@@ -52,11 +52,11 @@ internal fun MainActivity.settingsPage(): ScrollView {
     ).forEachIndexed { i, r -> if (i > 0) prefList.addView(aboutDivider()); prefList.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
 
     // Motion & feel: haptics, animations and density
-    val noAnimSwitch = prefSwitch("no_anim", false) { UiFlags.noAnim = it }
+    val noAnimSwitch = prefSwitch("no_anim", false) { UiFlags.noAnim = it || systemAnimationsOff() }
     val feelList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     listOf(
         prefRow("📳", "Haptic feedback", "A light tap on buttons and when you switch tabs", prefSwitch("haptic", true) { if (it) tick(feelList) }),
-        prefRow("🚫", "Disable animations", "Pages and buttons change instantly", noAnimSwitch),
+        prefRow("🚫", "Disable animations", "Pages and buttons change instantly. Also follows Android\u2019s own animation setting", noAnimSwitch),
         prefRow("📏", "Compact mode", "Tighter cards and spacing, so more fits on screen", prefSwitch("compact", false) { recreate() }),
         prefRow("⛶", "Full screen", "Hides the status bar while Il2Patch is open. Swipe down from the top to peek at it", prefSwitch("fullscreen", false) { applySystemBars() })
     ).forEachIndexed { i, r -> if (i > 0) feelList.addView(aboutDivider()); feelList.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }

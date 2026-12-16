@@ -342,3 +342,24 @@ internal fun MainActivity.showHelp() {
     close.setOnClickListener { dialog.dismiss() }
     dialog.show()
 }
+
+/** Type assembly and see the bytes and how they read back. Nothing is written to any file. */
+internal fun MainActivity.showPlayground() {
+    val input = android.widget.EditText(this).apply {
+        hint = "mov w0, #1; ret"; minLines = 2; gravity = android.view.Gravity.TOP; typeface = fontMono()
+    }.also { tintEdit(it) }
+    val out = TextView(this).apply { typeface = fontMono(); textSize = 12.5f; setTextColor(cOnSurface()); setPadding(0, dp(10), 0, 0) }
+    fun refresh() { out.text = Playground.run(input.text.toString(), is64()) }
+    input.addTextChangedListener(object : android.text.TextWatcher {
+        override fun afterTextChanged(e: android.text.Editable?) { refresh() }
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+    })
+    refresh()
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0); addView(input); addView(out) }
+    themedDialog().setTitle("Assembly playground").setView(col)
+        .setPositiveButton("Use these bytes") { _, _ ->
+            try { bytesField.text = Asm.assemble(input.text.toString(), is64()).joinToString(" ") { "%02X".format(it) }; toast("Bytes copied to the Write bytes box") }
+            catch (e: Exception) { toast("Fix the error first") }
+        }.setNegativeButton("Close", null).show()
+}

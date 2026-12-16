@@ -18,6 +18,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 internal fun MainActivity.buildUi(): View {
     // ONE GemsView for the whole app, created here so it exists before any page.
     gemsView = newGemsView(this)
+    gemsView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(android.graphics.Color.TRANSPARENT) // cBg() lives on the outer frame

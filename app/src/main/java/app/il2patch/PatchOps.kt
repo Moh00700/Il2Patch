@@ -194,7 +194,8 @@ internal fun MainActivity.patchPage(): ScrollView {
             title("🟠  Write bytes"),
             subtitle("For when you know exactly what bytes / assembly you want. Advanced — use Value tab if you're unsure."),
             bytesField.asView(),
-            row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply", 0) { doPatch() })),
+            row(btn("Presets", 2) { showPresets() }, btn("Preview", 2) { previewBytes() }, btn("Apply", 0) { doPatch() }),
+            btn("Assembly playground", 2) { showPlayground() }.top(4)),
         card(title("👀  Read bytes"), subtitle("See what's really at the address before you change it."), lenField.asView(), btn("Read at address", 1) { doRead() }.top(8)),
         card(title("📋  Result"), patchBox)
     )

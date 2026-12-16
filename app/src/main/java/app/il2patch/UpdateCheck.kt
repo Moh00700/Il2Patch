@@ -148,6 +148,18 @@ internal fun MainActivity.downloadUpdate(tag: String, apkUrl: String) {
         } catch (e: Exception) {
             out.delete(); closeDialog(); return@bg toast("Download failed: ${e.message ?: e.javaClass.simpleName}")
         }
+        // Compare with the SHA256SUMS.txt published next to the APK. If the file can't be reached
+        // (older release, no internet) the signature check below still applies.
+        try {
+            val c = java.net.URL(apkUrl.substringBeforeLast('/') + "/SHA256SUMS.txt").openConnection() as java.net.HttpURLConnection
+            c.setRequestProperty("User-Agent", "Il2Patch"); c.connectTimeout = 8000; c.readTimeout = 8000
+            if (c.responseCode == 200) {
+                val sums = c.inputStream.bufferedReader().readText(); c.disconnect()
+                if (Checksums.check(sums, apkUrl.substringAfterLast('/'), Checksums.sha256(out)) == Checksums.Result.MISMATCH) {
+                    out.delete(); closeDialog(); return@bg toast("Update rejected: the download does not match the checksum published with the release.")
+                }
+            } else c.disconnect()
+        } catch (_: Exception) { }
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val archive = packageManager.getPackageArchiveInfo(out.absolutePath, flags)
         if (archive == null || archive.packageName != packageName) { out.delete(); closeDialog(); return@bg toast("That file is not an Il2Patch update, so it was deleted.") }

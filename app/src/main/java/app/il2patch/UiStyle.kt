@@ -123,7 +123,12 @@ internal fun MainActivity.tintEdit(e: android.widget.EditText) {
 // ---- Display and behaviour switches (Settings) ----
 internal fun MainActivity.hapticOn(): Boolean = prefs.getBoolean("haptic", true)
 internal fun MainActivity.compactOn(): Boolean = prefs.getBoolean("compact", false)
-internal fun MainActivity.noAnimOn(): Boolean = prefs.getBoolean("no_anim", false)
+internal fun MainActivity.noAnimOn(): Boolean = prefs.getBoolean("no_anim", false) || systemAnimationsOff()
+
+/** True when Android's own "Remove animations" / animator scale 0 is on, so the app follows it. */
+internal fun MainActivity.systemAnimationsOff(): Boolean = try {
+    android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+} catch (_: Exception) { false }
 internal fun MainActivity.fontPct(): Int = prefs.getInt("font_pct", 100).coerceIn(80, 130)
 
 /** A light tick when haptics are on. */

@@ -43,8 +43,10 @@ internal fun MainActivity.saveProfile() {
             if (name.isEmpty()) return@setPositiveButton toast("Type a name first")
             if (batchField.text.isEmpty()) return@setPositiveButton toast("Patch list is empty — nothing to save")
             val names = (profileNames() + name).distinct()
-            prefs.edit().putString("profile_names", names.joinToString("|||"))
-                .putString("profile::$name", batchField.text).apply()
+            val ed = prefs.edit().putString("profile_names", names.joinToString("|||"))
+                .putString("profile::$name", batchField.text.toString())
+            currentGameId()?.let { ed.putString("profile_fp::$name", it) }
+            ed.apply()
             toast("Profile saved: $name")
         }.setNegativeButton("Cancel", null).show()
 }
@@ -53,15 +55,11 @@ internal fun MainActivity.loadProfile() {
     val names = profileNames()
     if (names.isEmpty()) return toast("No saved profiles yet")
     themedDialog().setTitle("Load patch profile")
-        .setItems(names.toTypedArray()) { _, i ->
-            val name = names[i]
-            batchField.text = prefs.getString("profile::$name", "") ?: ""
-            goPatch(2); toast("Loaded profile: $name — tap Check first")
-        }.setNeutralButton("Delete…") { _, _ ->
+        .setItems(names.toTypedArray()) { _, i -> applyProfileChecked(names[i]) }.setNeutralButton("Delete…") { _, _ ->
             themedDialog().setTitle("Delete a profile")
                 .setItems(names.toTypedArray()) { _, j ->
                     val name = names[j]
-                    prefs.edit().remove("profile::$name")
+                    prefs.edit().remove("profile::$name").remove("profile_fp::$name")
                         .putString("profile_names", (profileNames() - name).joinToString("|||")).apply()
                     toast("Deleted profile: $name")
                 }.setNegativeButton("Cancel", null).show()
@@ -190,13 +188,63 @@ internal fun MainActivity.exportSmartProfile() {
 
 // One menu instead of four profile buttons: named profiles inside the app, or as .json files.
 internal fun MainActivity.showProfilesMenu() {
-    val items = arrayOf("Save this list as a profile", "Load a profile", "Export a profile as a file", "Import a profile from a file")
+    val items = arrayOf("Save this list as a profile", "Load a profile", "Export a profile as a file", "Import a profile from a file", "Share a profile as text", "Import a recipe from text")
     themedDialog().setTitle("Profiles").setItems(items) { _, i ->
         when (i) {
             0 -> saveProfile()
             1 -> loadProfile()
             2 -> exportProfile()
-            else -> pickText(MainActivity.REQ_IMPORT_PROFILE)
+            3 -> pickText(MainActivity.REQ_IMPORT_PROFILE)
+            4 -> shareRecipe()
+            else -> importRecipeText()
         }
     }.setNegativeButton("Close", null).show()
+}
+
+/** Fingerprint of the loaded game file (build-id, or size), or null when nothing is loaded. */
+internal fun MainActivity.currentGameId(): String? = AppState.patcher?.file?.let { try { ElfId.fingerprint(it) } catch (_: Exception) { null } }
+
+/** Loads a profile into the Patch list; warns first if it was saved for another version of the game. */
+internal fun MainActivity.applyProfileChecked(name: String) {
+    fun load() {
+        batchField.text = prefs.getString("profile::$name", "") ?: ""
+        goPatch(2); toast("Loaded profile: $name — tap Check first")
+    }
+    val saved = prefs.getString("profile_fp::$name", null); val now = currentGameId()
+    if (saved != null && now != null && saved != now) {
+        themedDialog().setTitle("Different game version")
+            .setMessage("This profile was saved for ${ElfId.short(saved)}, but the loaded file is ${ElfId.short(now)}. Addresses may point at different code after a game update. Use Check first, or load it anyway?")
+            .setPositiveButton("Load anyway") { _, _ -> load() }.setNegativeButton("Cancel", null).show()
+    } else load()
+}
+
+internal fun MainActivity.shareRecipe() {
+    val names = profileNames(); if (names.isEmpty()) return toast("No saved profiles yet")
+    themedDialog().setTitle("Share a profile as text").setItems(names.toTypedArray()) { _, i ->
+        val name = names[i]
+        val text = Recipe.encode(name, prefs.getString("profile_fp::$name", "") ?: "", prefs.getString("profile::$name", "") ?: "")
+        try {
+            startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Share recipe"))
+        } catch (e: Exception) { toast("Could not open the share sheet") }
+    }.setNegativeButton("Cancel", null).show()
+}
+
+internal fun MainActivity.importRecipeText() {
+    val input = EditText(this).apply { hint = "Paste the recipe text here"; minLines = 5; gravity = android.view.Gravity.TOP }.also { tintEdit(it) }
+    // Convenience: if the clipboard already holds a recipe, put it in the box.
+    try {
+        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val t = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        if (Recipe.decode(t) != null) input.setText(t)
+    } catch (_: Exception) { }
+    themedDialog().setTitle("Import a recipe").setView(input)
+        .setPositiveButton("Import") { _, _ ->
+            val d = Recipe.decode(input.text.toString()) ?: return@setPositiveButton toast("That is not an Il2Patch recipe")
+            val names = (profileNames() + d.name).distinct()
+            val ed = prefs.edit().putString("profile_names", names.joinToString("|||")).putString("profile::${d.name}", d.patches)
+            if (d.game.isNotBlank()) ed.putString("profile_fp::${d.name}", d.game)
+            ed.apply()
+            applyProfileChecked(d.name)
+        }.setNegativeButton("Cancel", null).show()
 }
